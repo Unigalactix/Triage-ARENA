@@ -2,6 +2,7 @@ import { academyMarkup } from './academy.js';
 import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
 import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH } from './engine.js';
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup } from './floor.js';
+import { ONBOARDING_STEPS, onboardingBannerMarkup, SHADOW_LEVELS, shadowModeMarkup } from './onboarding.js';
 import { isMuted, playSfx, toggleMute } from './sfx.js';
 
 const STORAGE = 'triage-arena.career.v1';
@@ -23,6 +24,9 @@ let cliHistory = [];
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
 let keys = new Set();
 let academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+let onboarding = { active: false, step: 0 };
+let shadowState = { levelId: 'level1', stepIndex: 0, playing: false, feedback: {} };
+let shadowTimer = null;
 
 try {
   const saved = localStorage.getItem(STORAGE);
@@ -57,6 +61,7 @@ const paths = {
   sound: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/>',
   mute: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6m0-6 6 6"/>',
   bulb: '<path d="M9 18h6m-5 4h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
 const navs = [
@@ -67,6 +72,7 @@ const navs = [
   ['hall', 'server', 'Data center', '5'],
   ['network', 'network', 'Network lab', '6'],
   ['guide', 'book', 'Field guide', '7'],
+  ['shadow', 'eye', 'Shadow mode', '8'],
 ];
 const button = (text, action, cls = 'btn', extra = '') => `<button class="${cls}" data-action="${action}" ${extra}>${text}</button>`;
 const badge = item => `<span class="severity sev-${caseFor(item).severity}">S${caseFor(item).severity}</span>`;
@@ -117,9 +123,45 @@ function feedback(result) {
   }
 }
 
+function syncOnboardingProgress() {
+  if (!onboarding.active) return;
+  const inc = game.incidents.find(entry => entry.id === 'INC-1001');
+  if (onboarding.step === 0 && game.phase === 'running') onboarding.step = 1;
+  if (onboarding.step === 1 && inc && inc.stage === 'Open') onboarding.step = 2;
+  if (onboarding.step === 2 && inc && inc.diagnosis === 'hardware') onboarding.step = 3;
+  if (onboarding.step === 3 && inc && inc.repaired) onboarding.step = 4;
+}
+
+function stopShadowPlay() {
+  shadowState.playing = false;
+  if (shadowTimer) { clearInterval(shadowTimer); shadowTimer = null; }
+}
+
+function toggleShadowPlay() {
+  if (shadowState.playing) { stopShadowPlay(); render(); return; }
+  const level = SHADOW_LEVELS.find(l => l.id === shadowState.levelId) || SHADOW_LEVELS[0];
+  if (shadowState.stepIndex >= level.steps.length - 1) shadowState.stepIndex = 0;
+  shadowState.playing = true;
+  render();
+  shadowTimer = setInterval(() => {
+    if (view !== 'shadow') { stopShadowPlay(); return; }
+    const activeLevel = SHADOW_LEVELS.find(l => l.id === shadowState.levelId) || SHADOW_LEVELS[0];
+    if (shadowState.stepIndex < activeLevel.steps.length - 1) {
+      shadowState.stepIndex++;
+      playSfx('click');
+      render();
+    } else {
+      stopShadowPlay();
+      playSfx('success');
+      render();
+    }
+  }, 3500);
+}
+
 function act(action, value) {
   const prevRank = rankFor(game.xp).name;
   const res = command(game, selectedItem()?.id, action, value);
+  syncOnboardingProgress();
   if (rankFor(game.xp).name !== prevRank) playSfx('levelup');
   feedback(res);
 }
@@ -178,6 +220,7 @@ function render() {
       <main id="main" class="game-stage ${view === 'overview' ? 'floor-mode' : 'workstation-mode'}" tabindex="-1">
         ${saveError ? `<div class="save-error" role="alert">${escape(saveError)} ${button('Reset career', 'reset', 'text-btn')}</div>` : ''}
         ${game.phase === 'running' && game.paused ? `<div class="pause-banner">${icon('pause')} Shift paused. Your clock, SLAs, and rating timer are frozen. ${button('Resume shift', 'pause', 'text-btn')}</div>` : ''}
+        ${onboarding.active ? onboardingBannerMarkup(onboarding.step, icon, button) : ''}
 
         ${view === 'overview' ? floorStage(data, rank, urgent) : workstationStage()}
       </main>
@@ -239,6 +282,10 @@ function floorStage(data, rank, urgent) {
         </div>
 
         <div class="drawer-footer">
+          <div class="drawer-cta-row">
+            ${button(icon('bulb') + (game.academy?.onboardingDone ? ' Replay Onboarding' : ' Onboarding Tour'), 'ob-start', 'btn secondary')}
+            <button class="btn secondary" data-view="shadow">${icon('eye')} Shadow Mode</button>
+          </div>
           <button class="btn secondary full-w" data-view="guide">${icon('book')} Open SRE Academy &amp; Quizzes</button>
         </div>
       </div>
@@ -254,6 +301,7 @@ function workstationStage() {
     hall: ['Where cloud meets metal.', 'Inspect the 12U server rack cutaway, execute CRR maintenance, and protect A/B power.'],
     network: ['Find the path forward.', 'Eliminate ECMP black holes and repair the DHCP DORA -> PXE -> DNS boot chain.'],
     guide: ['SRE Academy & Field Guide.', 'Interactive lessons, certification quizzes (+15 XP), and searchable infrastructure glossary.'],
+    shadow: ['Shadow Mode · Watch All 3 Triage Levels.', 'Shadow a Junior Analyst, SRE Triage Engineer, or Lead Systems Architect live to see how experts diagnose and decide.'],
   };
   const [heading, subtitle] = titles[view];
   return `<div class="workstation-shell">
@@ -267,7 +315,7 @@ function workstationStage() {
       </div>
     </div>
     <div class="ws-body">
-      ${({ board, matrix, diagnostics, hall, network, guide })[view]()}
+      ${({ board, matrix, diagnostics, hall, network, guide, shadow })[view]()}
     </div>
   </div>`;
 }
@@ -443,6 +491,10 @@ function guide() {
   return academyMarkup(game, academyState, icon, button);
 }
 
+function shadow() {
+  return shadowModeMarkup(game, shadowState, icon, button);
+}
+
 function showSummary() {
   const data = metrics(game);
   dialog(`Shift ${game.shift} handed over.`, `<p class="debrief-text">The best engineers don't just restore service. They leave the next shift a better system.</p><div class="summary-stats"><div><strong>${data.resolved}/${game.incidents.length}</strong><span>reports resolved</span></div><div><strong>${data.mttr}m</strong><span>mean resolution</span></div><div><strong>${data.sla}%</strong><span>SLA compliance</span></div><div><strong>${data.uptime}%</strong><span>service uptime</span></div><div><strong>${money(game.avoided)}</strong><span>replacement cost avoided</span></div><div><strong>${game.xp}</strong><span>career XP</span></div></div><div class="callout">${icon('flag')} ${rankFor(game.xp).name} / Hall ${rankFor(game.xp).hall} access</div><p class="small muted">${metrics(game).open} unresolved reports and ${game.schedule.length} not-yet-arrived reports are recorded in the handover.</p>`, button('Review the shift', 'close-modal', 'btn secondary') + button('Prepare next shift ' + icon('arrow'), 'next', 'btn primary'));
@@ -450,6 +502,7 @@ function showSummary() {
 
 function navigate(next) {
   if (!navs.some(n => n[0] === next)) return;
+  if (next !== 'shadow') stopShadowPlay();
   view = next;
   output = '';
   history.replaceState(null, '', '#' + view);
@@ -519,6 +572,18 @@ document.addEventListener('click', event => {
   }
   const cliChip = event.target.closest('[data-cli-chip]');
   if (cliChip) { handleCliCommand(cliChip.dataset.cliChip); return; }
+  const shadowLevel = event.target.closest('[data-shadow-level]');
+  if (shadowLevel) { stopShadowPlay(); shadowState.levelId = shadowLevel.dataset.shadowLevel; shadowState.stepIndex = 0; playSfx('click'); render(); return; }
+  const shadowStep = event.target.closest('[data-shadow-step]');
+  if (shadowStep) { stopShadowPlay(); shadowState.stepIndex = Number(shadowStep.dataset.shadowStep); playSfx('click'); render(); return; }
+  const shadowCheck = event.target.closest('[data-shadow-check]');
+  if (shadowCheck) {
+    const res = command(game, null, 'shadow-check', { levelId: shadowCheck.dataset.shadowCheck, choice: Number(shadowCheck.dataset.choice) });
+    shadowState.feedback[shadowCheck.dataset.shadowCheck] = res;
+    playSfx(res.ok ? 'success' : 'warn');
+    save(); render(); toast(res.message, !res.ok);
+    return;
+  }
 
   // Click-to-walk on the isometric data center floor
   if (view === 'overview' && event.target.closest('.walkable-map') && !event.target.closest('[data-rack], [data-station]')) {
@@ -539,6 +604,19 @@ document.addEventListener('click', event => {
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
   if (action === 'fullscreen') { toggleFullscreen(); return; }
+  if (action === 'ob-start') { onboarding = { active: true, step: 0 }; syncOnboardingProgress(); playSfx('click'); render(); return; }
+  if (action === 'ob-prev') { onboarding.step = Math.max(0, onboarding.step - 1); playSfx('click'); render(); return; }
+  if (action === 'ob-next') { onboarding.step = Math.min(ONBOARDING_STEPS.length - 1, onboarding.step + 1); playSfx('click'); render(); return; }
+  if (action === 'ob-skip') { onboarding.active = false; render(); return; }
+  if (action === 'ob-finish') { onboarding.active = false; act('onboarding-complete'); return; }
+  if (action === 'shadow-toggle-play') { toggleShadowPlay(); return; }
+  if (action === 'shadow-prev') { stopShadowPlay(); shadowState.stepIndex = Math.max(0, shadowState.stepIndex - 1); playSfx('click'); render(); return; }
+  if (action === 'shadow-next') {
+    stopShadowPlay();
+    const lvl = SHADOW_LEVELS.find(l => l.id === shadowState.levelId) || SHADOW_LEVELS[0];
+    shadowState.stepIndex = Math.min(lvl.steps.length - 1, shadowState.stepIndex + 1);
+    playSfx('click'); render(); return;
+  }
   if (action === 'coach-hint') {
     const hint = getHint(game, selectedItem()?.id);
     dialog('SRE Coach Hint', `<p class="debrief-text">${escape(hint)}</p><div class="callout">${icon('bulb')} Hints are free and teach the methodology step by step.</div>`);
@@ -654,7 +732,7 @@ document.addEventListener('keydown', event => {
   if (['BUTTON', 'SUMMARY'].includes(event.target.tagName)) return;
   const rack = event.target.closest('[data-rack], [data-station], [data-pick-comp]');
   if (rack && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); rack.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
-  if (event.key >= '1' && event.key <= '7') navigate(navs[Number(event.key) - 1][0]);
+  if (event.key >= '1' && event.key <= '8') navigate(navs[Number(event.key) - 1][0]);
   if (event.code === 'Space') { event.preventDefault(); act('pause'); }
 });
 

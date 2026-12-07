@@ -215,3 +215,24 @@ test('full-screen desktop stage fits viewport, CLI runs commands, cutaway select
   await expect(page.locator('.glossary-card')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/academy-glossary.png', fullPage: true });
 });
+
+test('onboarding tutorial guides players and Shadow Mode demonstrates all 3 triage engineer levels', async ({ page }) => {
+  await page.getByRole('button', { name: /Onboarding Tour/ }).click();
+  await expect(page.locator('.onboarding-banner')).toContainText('Step 1 of 5');
+  await page.screenshot({ path: 'test-results/onboarding-banner.png', fullPage: true });
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next →' }).click();
+  await page.getByRole('button', { name: 'Finish (+25 XP)' }).click();
+  await expect(page.locator('.career-top')).toContainText('25 XP');
+
+  await page.getByRole('button', { name: /Shadow mode/i }).first().click();
+  await expect(page.locator('.shadow-theatre')).toContainText('INC-1001: Packet loss on rack A-03');
+  await page.screenshot({ path: 'test-results/shadow-mode.png', fullPage: true });
+  await page.getByRole('button', { name: 'Next →' }).click();
+  await expect(page.locator('.shadow-theatre')).toContainText('STEP 2 / 5');
+  await page.locator('[data-shadow-level="level2"]').click();
+  await expect(page.locator('.shadow-theatre')).toContainText('ECMP fabric degraded');
+  await page.locator('[data-shadow-level="level3"]').click();
+  await expect(page.locator('.shadow-theatre')).toContainText('Multi-Tenant Cascade');
+  await page.locator('[data-shadow-check="level3"][data-choice="0"]').click();
+  await expect(page.locator('.career-top')).toContainText('45 XP');
+});

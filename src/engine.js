@@ -1,4 +1,5 @@
 import { CASES, GLOSSARY, LESSONS, MATRIX_CARDS, QUIZZES, RANKS, STAGES } from './content.js';
+import { SHADOW_LEVELS } from './onboarding.js';
 
 export const VERSION = 1;
 export const SHIFT_LENGTH = 240;
@@ -25,7 +26,7 @@ export function newGame() {
     xp: 0, budget: 12000, spent: 0, avoided: 0, outageTicks: 0, completedShifts: 0,
     incidents: [], schedule: [], events: [], debriefs: [],
     matrix: { index: 0, remaining: 25, answered: [], results: [], active: false },
-    academy: { quizzes: [], lessons: [] },
+    academy: { quizzes: [], lessons: [], shadowed: [], onboardingDone: false },
   };
   prepareShift(game);
   return game;
@@ -236,6 +237,8 @@ export function command(game, id, action, value) {
     next.academy = {
       quizzes: [...(game.academy?.quizzes || [])],
       lessons: [...(game.academy?.lessons || [])],
+      shadowed: [...(game.academy?.shadowed || [])],
+      onboardingDone: !!game.academy?.onboardingDone,
     };
     prepareShift(next);
     Object.assign(game, next);
@@ -268,6 +271,32 @@ export function command(game, id, action, value) {
       log(game, `Lesson mastered: ${lesson.title}. +15 XP`, 'good');
     }
     return result(correct, correct ? (earnedXp ? 'Lesson check passed! +15 XP' : 'Correct! Lesson already mastered.') : 'Try again — review the lesson above.', { explanation: lesson.check.explanation, earnedXp });
+  }
+  if (action === 'shadow-check') {
+    const level = SHADOW_LEVELS.find(l => l.id === value?.levelId);
+    if (!level || !Number.isInteger(value?.choice) || value.choice < 0 || value.choice >= level.check.options.length) return result(false, 'Select a valid answer.');
+    const correct = value.choice === level.check.answer;
+    game.academy ||= { quizzes: [], lessons: [], shadowed: [], onboardingDone: false };
+    game.academy.shadowed ||= [];
+    let earnedXp = 0;
+    if (correct && !game.academy.shadowed.includes(level.id)) {
+      game.academy.shadowed.push(level.id);
+      game.xp += 20;
+      earnedXp = 20;
+      log(game, `Shadow Mode mastered: ${level.rank}. +20 XP`, 'good');
+    }
+    return result(correct, correct ? (earnedXp ? 'Shadow check passed! +20 XP' : 'Correct! Level already shadowed.') : 'Not quite — review the mentor notes above.', { explanation: level.check.explanation, earnedXp });
+  }
+  if (action === 'onboarding-complete') {
+    game.academy ||= { quizzes: [], lessons: [], shadowed: [], onboardingDone: false };
+    let earnedXp = 0;
+    if (!game.academy.onboardingDone) {
+      game.academy.onboardingDone = true;
+      game.xp += 25;
+      earnedXp = 25;
+      log(game, 'Onboarding Tutorial completed! +25 XP', 'good');
+    }
+    return result(true, earnedXp ? 'Onboarding complete! +25 XP earned. Ready for on-call!' : 'Onboarding tutorial reviewed.', { earnedXp });
   }
   if (action === 'matrix-start') {
     if (game.phase !== 'running' || game.paused) return result(false, 'Start or resume your shift first.');
@@ -466,6 +495,8 @@ export function restoreGame(raw) {
   game.academy = {
     quizzes: Array.isArray(game.academy?.quizzes) ? game.academy.quizzes.filter(id => QUIZZES.some(q => q.id === id)) : [],
     lessons: Array.isArray(game.academy?.lessons) ? game.academy.lessons.filter(id => LESSONS.some(l => l.id === id)) : [],
+    shadowed: Array.isArray(game.academy?.shadowed) ? game.academy.shadowed.filter(id => SHADOW_LEVELS.some(l => l.id === id)) : [],
+    onboardingDone: !!game.academy?.onboardingDone,
   };
   if (game.phase === 'running') game.paused = true;
   return game;

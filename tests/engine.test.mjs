@@ -366,3 +366,21 @@ test('academy quizzes and lesson checks award XP once and carry across shifts', 
   assert.deepEqual(game.academy.lessons, ['lesson-triage']);
   assert.deepEqual(game.academy.quizzes, ['q1']);
 });
+
+test('onboarding completion and multi-level shadow checks award XP once and persist across shifts', () => {
+  const game = newGame();
+  assert.ok(command(game, null, 'onboarding-complete').ok);
+  assert.equal(game.xp, 25);
+  assert.ok(command(game, null, 'onboarding-complete').ok);
+  assert.equal(game.xp, 25);
+  assert.equal(command(game, null, 'shadow-check', { levelId: 'level1', choice: 2 }).ok, false);
+  assert.ok(command(game, null, 'shadow-check', { levelId: 'level1', choice: 0 }).ok);
+  assert.ok(command(game, null, 'shadow-check', { levelId: 'level2', choice: 0 }).ok);
+  assert.ok(command(game, null, 'shadow-check', { levelId: 'level3', choice: 0 }).ok);
+  assert.equal(game.xp, 85);
+  command(game, null, 'start');
+  command(game, null, 'end');
+  command(game, null, 'next');
+  assert.equal(game.academy.onboardingDone, true);
+  assert.deepEqual(game.academy.shadowed, ['level1', 'level2', 'level3']);
+});
