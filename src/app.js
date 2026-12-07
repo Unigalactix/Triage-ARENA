@@ -417,7 +417,7 @@ function diagnostics() {
         <button type="submit" class="cli-run">Run</button>
       </form>
       <div class="cli-chips">
-        ${['help', 'status', 'hint', 'explain mce', 'explain crr', 'explain ecmp'].map(cmd => `<button type="button" class="cli-chip" data-cli-chip="${cmd}">${cmd}</button>`).join('')}
+        ${['help', 'netbox', 'kubectl get pods', 'redfish', 'tsh ssh', 'hint', 'explain crr'].map(cmd => `<button type="button" class="cli-chip" data-cli-chip="${cmd}">${cmd}</button>`).join('')}
       </div>
       <div class="terminal-controls">${[['journal', 'Service logs', 'systemctl / journalctl'], ['kernel', 'Kernel & memory', 'MCE / EDAC / PCIe'], ['bmc', 'BMC event log', 'IPMI / SEL'], ['optics', 'Link telemetry', 'DOM / CRC counters']].map(([key, title, sub]) => `<button class="${item?.evidence.includes(key) ? 'collected' : ''}" data-action="inspect" data-value="${key}"><span>${item?.evidence.includes(key) ? icon('check') : icon('terminal')} ${title}</span><small>${sub} <b>${item?.evidence.includes(key) ? 'collected' : '1 energy'}</b></small></button>`).join('')}</div>
     </section>
@@ -456,6 +456,7 @@ function hall() {
       <p>Isolate hardware at Diagnostics first. Click a module in the 12U cutaway or pick below. Each dispatch costs 2 energy.</p>
       ${beginnerMode ? `<div class="callout">${icon('bulb')} <span><strong>Why CRR (Clean → Reseat → Replace)?</strong> Just like a glitchy USB cable or game cartridge: wipe dust first ($0), unplug &amp; push firmly second ($0), and only buy a new part third!</span></div>` : ''}
       <div class="budget-meter"><span>SHIFT HARDWARE BUDGET</span><strong>${money(game.budget)}</strong><small>${money(game.spent)} spent · ${money(game.avoided)} avoided</small></div>
+      ${item ? `<div class="dcim-card"><span>NETBOX DCIM · ACTIONABLE WORK ORDER</span><code>Rack: ${escape(caseFor(item).rack)} · ${escape(caseFor(item).dcim?.ru || 'RU-20')}<br>Host: ${escape(caseFor(item).dcim?.machine || 'node-' + caseFor(item).rack.toLowerCase())}<br>Port: ${escape(caseFor(item).dcim?.port || 'eth0 / BMC')}</code></div>` : ''}
       <label for="component">Target component</label>
       <select id="component">${[['optic', 'Optic / LC connector ($300 replacement)'], ['ram', 'RAM / DIMM ($450 replacement)'], ['pcie', 'PCIe accelerator ($1,200 replacement)'], ['mainboard', 'Motherboard ($2,400 replacement)']].map(([key, title]) => `<option value="${key}" ${component === key ? 'selected' : ''}>${title}</option>`).join('')}</select>
       <div class="crr-steps">${[['clean', '01', 'Clean / inspect'], ['reseat', '02', 'Reseat'], ['replace', '03', 'Replace']].map(([step, num, text]) => `<button data-action="hardware" data-value="${step}" class="${item?.steps.includes(step) ? 'done' : ''}"><span>${item?.steps.includes(step) ? icon('check') : num}</span><strong>${text}</strong>${icon('arrow')}</button>`).join('')}</div>

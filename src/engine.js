@@ -184,11 +184,13 @@ export function runCli(game, id, rawInput) {
         'AVAILABLE SIMULATED COMMANDS:',
         '  journalctl / systemctl          - Inspect service & deployment logs (1 energy)',
         '  dmesg / edac-util               - Check kernel MCE, EDAC ECC & PCIe AER (1 energy)',
-        '  ipmitool sel                    - Read out-of-band BMC hardware event log (1 energy)',
-        '  show optics / ethtool           - Check optical DOM Rx/Tx dBm & CRC counters (1 energy)',
+        '  ipmitool sel / redfish          - Read out-of-band BMC & Redfish health log (1 energy)',
+        '  show optics / ethtool / oci     - Check optical DOM Rx/Tx dBm & ICI/CRC counters (1 energy)',
+        '  kubectl / tsh / temporal / kea  - Inspect K8s pods, Teleport, Temporal & Kea DHCP (free sim)',
+        '  netbox / dcim                   - Look up exact Rack, RU, Machine & Port coordinates (free)',
         '  diagnose <code|config|hardware> - Commit fault domain after 2 logs (1 energy)',
         '  hint                            - Ask the SRE coach for a step-by-step triage hint (free)',
-        '  explain <term>                  - Look up an SRE/DC term from the glossary (free)',
+        '  explain <term>                  - Look up any of 38 SRE/DC terms from the glossary (free)',
         '  status                          - Show current incident stage, energy & collected evidence',
       ].join('\n'),
     });
@@ -208,10 +210,31 @@ export function runCli(game, id, rawInput) {
       output: `${item.id} | ${info.title} | Rack ${info.rack} | Stage: ${item.stage} | Energy: ${item.energy}/12 | Evidence: ${item.evidence.join(', ') || 'none'} | Diagnosis: ${item.diagnosis || 'unisolated'}`,
     });
   }
+  if (lower.startsWith('netbox') || lower.startsWith('dcim')) {
+    const info = caseFor(item);
+    const d = info.dcim || { ru: 'RU-20', machine: `node-${info.rack.toLowerCase()}`, port: 'eth0 / BMC' };
+    return result(true, 'DCIM topology retrieved.', {
+      output: `NETBOX / FOUNDRY DCIM LOOKUP:\n  Rack: ${info.rack} | RU: ${d.ru} | Machine: ${d.machine} | Port: ${d.port}\n  Tenant: ${info.tenant} | Service: ${info.service}\n  Use these exact coordinates in any DC Technician child work order.`,
+    });
+  }
+  if (lower.startsWith('tsh')) {
+    return result(true, 'Teleport session active.', {
+      output: 'TELEPORT BASTION: Authenticated as oncall@triage-arena (prod-superpod). Ready for `kubectl`, `redfish`, and `journalctl`.',
+    });
+  }
+  if (lower.startsWith('kubectl')) {
+    const info = caseFor(item);
+    return result(true, 'Kubernetes pod check complete.', {
+      output: `NAMESPACE     POD                       STATUS    NOTE\nkube-system   coredns-7c65d6cfc9-x4k9   ${item.caseId === 'dhcp' ? 'CrashLoop' : 'Running  '} ${item.caseId === 'dhcp' ? 'DNS resolver unreachable' : 'Healthy'}\nturnup        kea-dhcp4-0               ${item.caseId === 'dhcp' ? 'Degraded ' : 'Running  '} ${item.caseId === 'dhcp' ? 'Relay VLAN 110 != 120' : 'Pools nominal'}\nturnup        temporal-worker-5f9b      ${info.kind === 'code' || info.kind === 'config' ? 'Warn     ' : 'Running  '} Correlate with journalctl`,
+    });
+  }
+  if (lower.startsWith('temporal') || lower.startsWith('kea') || lower.startsWith('subiquity') || lower.startsWith('mtls') || lower.startsWith('certs')) {
+    return command(game, id, 'inspect', 'journal');
+  }
   if (lower.startsWith('journalctl') || lower.startsWith('systemctl')) return command(game, id, 'inspect', 'journal');
   if (lower.startsWith('dmesg') || lower.startsWith('edac')) return command(game, id, 'inspect', 'kernel');
-  if (lower.startsWith('ipmitool') || lower.startsWith('bmc')) return command(game, id, 'inspect', 'bmc');
-  if (lower.startsWith('show optics') || lower.startsWith('show interfaces') || lower.startsWith('ethtool') || lower === 'optics') return command(game, id, 'inspect', 'optics');
+  if (lower.startsWith('ipmitool') || lower.startsWith('bmc') || lower.startsWith('redfish')) return command(game, id, 'inspect', 'bmc');
+  if (lower.startsWith('show optics') || lower.startsWith('show interfaces') || lower.startsWith('ethtool') || lower.startsWith('oci') || lower.startsWith('ici') || lower === 'optics') return command(game, id, 'inspect', 'optics');
   if (lower.startsWith('diagnose ')) return command(game, id, 'diagnose', lower.slice(9).trim());
   return result(false, `Unknown command: ${text}`, { output: `sh: ${text}: command not found. Type "help" for simulated diagnostics.` });
 }

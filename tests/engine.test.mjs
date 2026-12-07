@@ -401,3 +401,15 @@ test('live SRE assistant answers next steps, priority ranking, logs, glossary, a
   assert.equal(archReply.actions[0].material.archLayer, 'facilities');
   assert.equal(archReply.actions[1].material.lessonId, 'lesson-power');
 });
+
+test('superpod turnup CLI commands, DCIM lookups, and JD-aligned lessons/quizzes work', () => {
+  const { game, item } = setup('optic');
+  assert.match(runCli(game, item.id, 'netbox').output, /RU-42 \(ToR\)/);
+  assert.match(runCli(game, item.id, 'tsh ssh').output, /TELEPORT BASTION/);
+  assert.match(runCli(game, item.id, 'kubectl get pods').output, /coredns/);
+  assert.ok(runCli(game, item.id, 'redfish').ok);
+  assert.ok(command(game, null, 'lesson-check', { lessonId: 'lesson-turnup', choice: 0 }).ok);
+  assert.ok(command(game, null, 'quiz-answer', { quizId: 'q11', choice: 0 }).ok);
+  const k8sReply = askAssistant(game, item.id, 'diagnostics', 'How do I use kubectl and Teleport tsh?');
+  assert.equal(k8sReply.actions[1].material.lessonId, 'lesson-k8s-temporal');
+});

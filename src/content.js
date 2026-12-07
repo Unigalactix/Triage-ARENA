@@ -17,6 +17,7 @@ export const CASES = {
       bmc: 'System health OK. DIMMs, fans, PSUs nominal. Both A/B feeds available.',
       optics: 'eth1/17 Rx -18.4 dBm (low). Peer Tx nominal. Inspection: contaminated LC connector.',
     },
+    dcim: { ru: 'RU-42 (ToR)', machine: 'leaf-03.pod1', port: 'eth1/17 -> ocs-01:p17' },
     plainLogs: {
       journal: 'Network port 17 keeps disconnecting and scrambling data (14,208 corrupted frames). Restarting software didn\'t fix it, which hints at a physical cable/light problem.',
       kernel: 'The server\'s CPU and memory are 100% healthy — no hardware crashes inside the server itself.',
@@ -98,6 +99,7 @@ export const CASES = {
       bmc: 'SEL: uncorrectable ECC DIMM_B1. Maintenance window approved; node powered off and isolated.',
       optics: 'Rx power nominal; CRC 0. Network is not the fault domain.',
     },
+    dcim: { ru: 'RU-18 (Tray 4)', machine: 'tpu-node-b02', port: 'DIMM_B1 (MC0)' },
     plainLogs: {
       journal: 'This server was safely emptied of customer apps ("drained") because it kept crashing whenever it tried to read memory.',
       kernel: 'The operating system\'s memory guard caught an unfixable hardware error on RAM stick "DIMM_B1".',
@@ -179,6 +181,7 @@ export const CASES = {
       bmc: 'SEL: AC lost on PSU_A. PDU-A upstream breaker alarm. PSU_B: input present.',
       optics: 'Network links healthy.',
     },
+    dcim: { ru: 'RU-01 (PDU-A)', machine: 'rack-a04-pdu-a', port: 'Feed A Breaker #4' },
     plainLogs: {
       journal: 'Servers are still running ONLY because backup Power Cord B is carrying all the electricity (61% load). Power Cord A went dark.',
       kernel: 'No software or CPU errors on the servers.',
@@ -206,6 +209,7 @@ export const CASES = {
       bmc: 'Slot 4 presence intermittent. Approved maintenance: host isolated and powered off.',
       optics: 'All network optics healthy.',
     },
+    dcim: { ru: 'RU-24 (Tray 6)', machine: 'gpu-worker-b04', port: 'PCIe Slot 4 (0000:81:00.0)' },
     plainLogs: {
       journal: 'After someone worked on this server recently, its GPU accelerator card disappeared from the system.',
       kernel: 'The expansion slot (PCIe slot 4) cannot talk reliably to the GPU card.',
@@ -397,6 +401,30 @@ export const LESSONS = [
       explanation: 'DORA stands for Discover (client broadcasts), Offer (server proposes), Request (client selects), Acknowledge (server commits).',
     },
   },
+  {
+    id: 'lesson-turnup', title: 'Bare-Metal Turnup, Redfish, Kea & CoC', category: 'Superpod Turnup',
+    body: 'Bringing AI/TPU superpod racks to Certificate of Completion (CoC) follows an automated lifecycle: UEFI/BIOS -> iPXE -> Kea DHCPv4/v6 lease -> Ubuntu/Debian Subiquity autoinstall -> CoreDNS, NTP & mTLS cert issuance -> burn-in qualification. When turnup stalls, inspect Kea leases, NTP clock skew (which breaks mTLS certs!), and out-of-band Redfish/BMC health.',
+    command: 'curl -sk https://bmc/redfish/v1/Systems/1 && kea-shell lease4-get-all',
+    pitfall: 'Assuming a server is dead when the BMC is simply hung or a stale Kea DHCP lease / expired mTLS cert is blocking Subiquity autoinstall.',
+    check: {
+      question: 'A bare-metal tray fails mTLS enrollment during Ubuntu Subiquity autoinstall, and its system clock is off by 4 hours. What core infra service should you check first?',
+      options: ['NTP time synchronization (clock skew breaks PKI/mTLS cert validation)', 'Hot aisle containment doors', 'PCIe GPU fan curves'],
+      answer: 0,
+      explanation: 'PKI/mTLS certificates have strict NotBefore/NotAfter timestamps; broken NTP synchronization causes immediate TLS handshake rejections.',
+    },
+  },
+  {
+    id: 'lesson-k8s-temporal', title: 'Teleport, kubectl, Temporal & 15-Min Escalation', category: 'Operations',
+    body: 'On a Follow-the-Sun turnup shift, you access bastions via Teleport (`tsh ssh`, `tsh kube login`), inspect CoreDNS/Kea/Temporal pods with `kubectl logs`, read Python/Bash workflow stack traces, and look up exact Rack/RU/Port mappings in DCIM (NetBox/Foundry). Document every CLI command in Jira, file unambiguous Smart Hands work orders (Clean, Reseat, Cable Dance, Replace, Tray Power Cycle), and escalate undocumented blockers to your Rotation Lead after 15 minutes rather than improvising.',
+    command: 'tsh kube login prod-pod && kubectl -n turnup logs deploy/temporal-worker --tail=50',
+    pitfall: 'Spending 45 minutes running unverified ad-hoc commands on an undocumented failure instead of escalating at 15 minutes with clean diagnostics.',
+    check: {
+      question: 'You hit an undocumented Temporal workflow failure that is not in the official TurnUp Runbook after 15 minutes of investigation. What is the right operational hygiene?',
+      options: ['Improvise destructive commands until something changes', 'Document all CLI commands & findings in Jira and escalate to your Rotation Lead (RL)', 'Silently move the ticket to Closed'],
+      answer: 1,
+      explanation: 'Strict operational hygiene protects fleet safety: document exact diagnostic evidence and escalate undocumented issues at the 15-minute mark.',
+    },
+  },
 ];
 
 export const QUIZZES = [
@@ -456,6 +484,34 @@ export const QUIZZES = [
     answer: 1,
     explanation: 'Evidence-led rejection confirms expected behavior and gives the reporter the supported URL rather than dismissing a real bug.',
   },
+  {
+    id: 'q9', category: 'Superpod Turnup',
+    question: 'A turnup readiness dashboard shows automated OS installs failing to resolve internal API hostnames. After running `tsh kube login`, which command checks the cluster DNS service?',
+    options: ['kubectl -n kube-system logs -l k8s-app=kube-dns', 'ipmitool chassis power off', 'rm -rf /var/log/journal', 'swap motherboard'],
+    answer: 0,
+    explanation: 'Inspecting CoreDNS pods via `kubectl logs` after Teleport bastion login isolates DNS resolution failures without touching healthy hardware.',
+  },
+  {
+    id: 'q10', category: 'Hardware',
+    question: 'What makes a DC Technician child ticket "100% actionable" using NetBox/Foundry DCIM?',
+    options: ['Saying "Server in Hall 1 looks slow, please check"', 'Specifying exact Rack, RU, Machine, Port, and clear physical action (Clean, Reseat, Cable Dance, Replace, or Tray Power Cycle)', 'Attaching a screenshot with no rack ID', 'Asking the tech to write Python code'],
+    answer: 1,
+    explanation: 'On-site technicians need unambiguous physical coordinates (Rack, RU, Machine, Port) and an explicit action so they fix the exact fault on the first trip.',
+  },
+  {
+    id: 'q11', category: 'Operations',
+    question: 'An optical link between a TPU tray and an Optical Circuit Switch (OCS) fails qualification even after cleaning. What physical test helps determine whether the fault is the fiber cable or the port/transceiver?',
+    options: ['A Cable Dance (swapping/moving fiber to a known-good port or cable to isolate the bad element)', 'Deleting the Jira ticket', 'Disconnecting PSU Feed B', 'Disabling NTP'],
+    answer: 0,
+    explanation: 'A "Cable Dance" systematically swaps fiber/transceiver endpoints to prove whether the defect follows the cable, the optic, or stays on the switch port.',
+  },
+  {
+    id: 'q12', category: 'Operations',
+    question: 'Why must an SRE Triage Engineer escalate undocumented issues after 15 minutes during a Follow-the-Sun turnup shift?',
+    options: ['To avoid improvising unverified commands, protect SLA/CoC timelines, and bring in Rotation Lead / L3 expertise with clean diagnostic logs', 'Because terminals lock out after 15 minutes', 'Because hardware tickets expire in 15 minutes', 'To skip writing Jira documentation'],
+    answer: 0,
+    explanation: 'Time-boxed investigation (15-min escalation rule) paired with exact CLI command logging prevents risky guesswork and speeds fleet turnup to CoC.',
+  },
 ];
 
 export const GLOSSARY = [
@@ -483,6 +539,20 @@ export const GLOSSARY = [
   { term: 'Fencing / Draining', category: 'Operations', short: 'Safe workload isolation', detail: 'Moving live workloads off a degraded node and isolating it from the cluster before performing physical maintenance.' },
   { term: 'Blameless Postmortem', category: 'Operations', short: 'Learning-focused incident review', detail: 'Documents root cause, timeline, and systemic improvements without blaming individuals so the team prevents repeat outages.' },
   { term: 'Cascade Failure', category: 'Operations', short: 'Multi-system domino outage', detail: 'When one degraded component overloads redundant peers or triggers simultaneous alerts across multiple tenants.' },
+  { term: 'Teleport (tsh)', category: 'Operations', short: 'Zero-trust bastion access CLI', detail: 'Used via `tsh ssh` and `tsh kube login` to authenticate into jump hosts and Kubernetes clusters securely during on-call shifts.' },
+  { term: 'kubectl', category: 'Operations', short: 'Kubernetes control CLI', detail: 'Inspects pods, tails container logs (`kubectl logs`), checks CoreDNS/Kea/Temporal workers, and port-forwards observability UIs.' },
+  { term: 'Temporal Workflow', category: 'Operations', short: 'Distributed turnup orchestrator', detail: 'Drives automated bare-metal qualification and OS installation steps; triage checks Temporal activity timeouts and Python/Bash stack traces.' },
+  { term: 'Redfish API', category: 'Diagnostics', short: 'Modern RESTful BMC management', detail: 'Standards-based HTTPS/JSON replacement for legacy IPMI used to query server health, inventory, sensors, and trigger graceful BMC resets.' },
+  { term: 'iPXE & Subiquity', category: 'Networking', short: 'Automated Linux network installer', detail: 'iPXE boots bare-metal trays over HTTP/TFTP and runs Ubuntu Subiquity autoinstall using declarative YAML configs without manual clicks.' },
+  { term: 'Kea DHCP', category: 'Networking', short: 'Modern DHCPv4/v6 server', detail: 'Manages IP address pools and leases for bare-metal turnup; clearing stale Kea leases often unblocks stuck provisioning workflows.' },
+  { term: 'CoreDNS', category: 'Networking', short: 'Kubernetes & infra DNS server', detail: 'Resolves internal service and host names; inspect CoreDNS pods via `kubectl` when turnup workflows hit lookup failures.' },
+  { term: 'mTLS & NTP', category: 'Networking', short: 'Mutual TLS certs & time sync', detail: 'mTLS authenticates both client and server with PKI certificates; accurate NTP clocks are mandatory or certificate validation fails immediately.' },
+  { term: 'OCS & ICI Links', category: 'Hardware', short: 'Optical Circuit Switch & Inter-Chip Interconnect', detail: 'High-speed optical interconnects linking AI/TPU superpod trays; dirty or crossed fibers cause link qualification failures.' },
+  { term: 'Cable Dance', category: 'Hardware', short: 'Physical fiber/port isolation swap', detail: 'Swapping a suspect fiber or transceiver with a known-good neighbor to prove whether the fault follows the cable, optic, or switch port.' },
+  { term: 'DCIM (NetBox / Foundry)', category: 'Hardware', short: 'Data Center Infrastructure Management', detail: 'Source-of-truth database mapping exact Rack, RU, Machine, and Switch Port coordinates so technician work orders are 100% unambiguous.' },
+  { term: 'Physical Tray Power Cycle', category: 'Hardware', short: 'Cold physical reseat/power drain', detail: 'Last-resort technician action when a server tray or BMC is completely wedged and unresponsive to remote Redfish/IPMI resets.' },
+  { term: 'Certificate of Completion (CoC)', category: 'Metrics', short: 'Rack turnup readiness sign-off', detail: 'Final milestone proving all bare-metal machines, optical links, and burn-in qualification checks passed and the rack is ready for production.' },
+  { term: '15-Minute Escalation Rule', category: 'Operations', short: 'Time-boxed runbook hygiene', detail: 'Escalate undocumented failures to the Rotation Lead after 15 minutes with documented CLI output instead of improvising risky commands.' },
 ];
 
 export const DC_ARCHITECTURE = [
@@ -507,8 +577,8 @@ export const DC_ARCHITECTURE = [
     color: '#10b981',
     summary: 'Server cabinets packed with compute nodes, ECC RAM, PCIe GPUs, Top-of-Rack optics, and out-of-band BMC controllers.',
     analogy: 'Like rows of high-density apartment buildings where every unit has its own independent building manager (BMC) watching health 24/7.',
-    components: ['12U / 42U Lockable Mesh Server Cabinets', 'Top-of-Rack (ToR) Switch & LC Fiber Optics', 'ECC RAM DIMMs & PCIe Accelerator Cards', 'Out-of-Band BMC / IPMI Controller & Dual PSUs'],
-    breaks: 'Contaminated LC fiber optics (CRC errors), unseated PCIe cards after maintenance, or uncorrectable ECC RAM failures.',
+    components: ['12U / 42U Lockable Mesh Server Cabinets', 'Top-of-Rack (ToR) Switch, OCS & ICI Fiber Optics', 'ECC RAM DIMMs & PCIe / TPU Accelerator Trays', 'Out-of-Band BMC / Redfish / IPMI & NetBox DCIM Topology'],
+    breaks: 'Contaminated LC/ICI fiber optics (CRC errors), crossed fibers (needing a Cable Dance), wedged tray power, unseated PCIe cards, or uncorrectable ECC RAM.',
     detect: 'Correlate OS kernel logs (`dmesg` MCE/EDAC/AER) with `ipmitool sel` and optical DOM (`show optics`), then run CRR (Clean -> Reseat -> Replace).',
     practiceView: 'hall',
     practiceLabel: 'Open 12U Cabinet & DC Tech Dispatch',
@@ -535,8 +605,8 @@ export const DC_ARCHITECTURE = [
     color: '#38bdf8',
     summary: 'How blank bare-metal servers automatically join the fleet: VLAN relays, DHCP DORA leases, PXE OS boot, DNS, and node draining.',
     analogy: 'Like Day-1 employee onboarding: use the right building entrance (VLAN 120), get an ID badge (DHCP DORA), grab your floor map (PXE), and check the directory (DNS).',
-    components: ['VLAN Segmentation & DHCP Relay (ip helper)', 'DHCP DORA Handshake (Discover/Offer/Request/Ack)', 'PXE Network Boot Server & Boot Filename', 'DNS Service Discovery & Cluster Fencing/Draining'],
-    breaks: 'Wrong DHCP relay VLAN, missing PXE boot filename, or unreachable DNS resolver stalls new capacity expansion.',
+    components: ['VLAN Segmentation & Kea DHCPv4/v6 Relay & Lease Pools', 'DHCP DORA Handshake + CoreDNS, NTP & PKI/mTLS Certs', 'iPXE & Ubuntu Subiquity Autoinstall (UEFI/BIOS)', 'Cluster Fencing/Draining & Certificate of Completion (CoC)'],
+    breaks: 'Wrong DHCP relay VLAN, stale Kea leases, NTP clock skew breaking mTLS certs, missing iPXE/Subiquity boot filename, or unreachable CoreDNS.',
     detect: '`PXE-E51: no DHCP offers` in provisioning logs while NIC link & hardware pass self-tests.',
     practiceView: 'network',
     practiceLabel: 'Solve DHCP DORA & PXE Puzzle',
@@ -549,7 +619,7 @@ export const DC_ARCHITECTURE = [
     color: '#ec4899',
     summary: 'Customer-facing APIs, identity/auth configuration, CI/CD releases, SLA observability, and the DRV incident lifecycle.',
     analogy: 'Like the shops and restaurants running inside a shopping mall — they depend on Layers 1–4, plus their own staff (code) and signage (config).',
-    components: ['Commerce APIs & Background Worker Fleets', 'Identity / Token Audience Configuration', 'Release Pipelines & Fast Rollbacks', 'DRV Ticket Board, Severity/Priority & Postmortems'],
+    components: ['Teleport Bastion (tsh ssh / tsh kube login) & kubectl', 'Temporal Distributed Workflows & Grafana/ClickHouse Logs', 'Identity / Config Management & Fast Release Rollbacks', 'Jira Triage Queues, DRV Lifecycle & 15-Min Escalation Rule'],
     breaks: 'Code regressions (null-guard crash after deploy), config drift (staging audience pushed to prod), duplicate tickets, or retired URLs.',
     detect: '`journalctl` / `systemctl` correlates errors with exact deploy timestamps or change tickets (`CHG-204`) while hardware stays green.',
     practiceView: 'diagnostics',

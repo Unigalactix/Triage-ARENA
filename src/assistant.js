@@ -43,24 +43,27 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
-  // 1c. Data Center Architecture & targeted study-material guidance!
-  if (/architect|how does a data center|layers|stack|blueprint|power|cooling|aisle|pdu|psu|leaf|spine|ecmp|bgp|dora|dhcp|pxe|vlan|dns|rack|optic|dimm|ecc|pcie|bmc|ipmi|crr/.test(lower)) {
+  // 1c. Data Center Architecture, AI/TPU Superpod Turnup & targeted study-material guidance!
+  if (/architect|how does a data center|layers|stack|blueprint|power|cooling|aisle|pdu|psu|leaf|spine|ecmp|bgp|dora|dhcp|kea|pxe|ipxe|subiquity|vlan|dns|coredns|mtls|ntp|cert|rack|optic|ocs|ici|cable dance|dimm|ecc|pcie|bmc|ipmi|redfish|crr|netbox|dcim|foundry|tray|teleport|tsh|kubectl|kubernetes|temporal|coc|certificate of completion|15|escalat|runbook|interview/.test(lower)) {
     const termMatch = GLOSSARY.find(entry => lower.includes(entry.term.toLowerCase().split(' ')[0]) || lower.includes(entry.short.toLowerCase()));
     const pickLayer =
       /power|cool|aisle|pdu|psu|ups|generator|facilit/.test(lower) ? 'facilities'
         : /leaf|spine|ecmp|bgp|black hole|routing|fabric/.test(lower) ? 'network'
-          : /dora|dhcp|pxe|vlan|dns|provision|boot/.test(lower) ? 'control'
-            : /rack|optic|dimm|ram|ecc|pcie|bmc|ipmi|crr|hardware|server/.test(lower) ? 'physical'
-              : /app|cloud|api|rollback|config|auth|drv|ticket/.test(lower) ? 'apps'
+          : /dora|dhcp|kea|pxe|ipxe|subiquity|vlan|dns|coredns|mtls|ntp|cert|provision|boot|coc|certificate/.test(lower) ? 'control'
+            : /rack|optic|ocs|ici|cable dance|dimm|ram|ecc|pcie|bmc|ipmi|redfish|crr|netbox|dcim|foundry|tray|hardware|server/.test(lower) ? 'physical'
+              : /teleport|tsh|kubectl|kubernetes|temporal|15|escalat|runbook|interview|app|cloud|api|rollback|config|auth|drv|ticket/.test(lower) ? 'apps'
                 : null;
     if (pickLayer) {
       const layer = DC_ARCHITECTURE.find(l => l.id === pickLayer);
+      const lessonOverride = /tsh|teleport|kubectl|kubernetes|temporal|15|escalat|runbook|interview/.test(lower) ? 'lesson-k8s-temporal'
+        : /kea|ipxe|subiquity|coredns|mtls|ntp|redfish|coc|certificate/.test(lower) ? 'lesson-turnup'
+          : layer.lessonId;
       const termPrefix = termMatch ? `**${termMatch.term} (${termMatch.short}):** ${termMatch.detail} ` : '';
       return {
         answer: `${termPrefix}**Architecture (${layer.layer} — ${layer.title}):** ${layer.summary} **Analogy:** ${layer.analogy}`,
         actions: [
           { label: `Open ${layer.layer} Blueprint`, material: { tab: 'architecture', archLayer: layer.id } },
-          { label: 'Study Matching Lesson (+15 XP)', material: { tab: 'lessons', lessonId: layer.lessonId } },
+          { label: 'Study Matching Lesson (+15 XP)', material: { tab: 'lessons', lessonId: lessonOverride } },
           { label: layer.practiceLabel, view: layer.practiceView },
         ],
       };
