@@ -412,4 +412,7 @@ test('superpod turnup CLI commands, DCIM lookups, and JD-aligned lessons/quizzes
   assert.ok(command(game, null, 'quiz-answer', { quizId: 'q11', choice: 0 }).ok);
   const k8sReply = askAssistant(game, item.id, 'diagnostics', 'How do I use kubectl and Teleport tsh?');
   assert.equal(k8sReply.actions[1].material.lessonId, 'lesson-k8s-temporal');
+  const videoReply = askAssistant(game, item.id, 'overview', 'Recommend videos on OSI and subnetting');
+  assert.equal(videoReply.actions[0].material.tab, 'study');
+  assert.equal(videoReply.actions[0].material.studyTrack, 'net-foundations');
 });

@@ -1,9 +1,10 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
+import { INTERVIEW_QA, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export function academyMarkup(game, state, icon, button) {
-  const { tab, archLayer = 'facilities', glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
+  const { tab, archLayer = 'facilities', studyTrack = 'All', studyQuery = '', glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
   const activeLayer = DC_ARCHITECTURE.find(l => l.id === archLayer) || DC_ARCHITECTURE[0];
   const masteredLessons = game.academy?.lessons || [];
   const masteredQuizzes = game.academy?.quizzes || [];
@@ -14,11 +15,23 @@ export function academyMarkup(game, state, icon, button) {
     const textOk = !q || item.term.toLowerCase().includes(q) || item.short.toLowerCase().includes(q) || item.detail.toLowerCase().includes(q);
     return catOk && textOk;
   });
+  const totalVideos = VIDEO_TRACKS.reduce((sum, t) => sum + t.links.length, 0);
+  const filteredTracks = VIDEO_TRACKS
+    .filter(t => studyTrack === 'All' || t.id === studyTrack)
+    .map(t => ({
+      ...t,
+      links: t.links.filter(l => {
+        const q = studyQuery.trim().toLowerCase();
+        return !q || l.title.toLowerCase().includes(q) || l.source.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
+      }),
+    }))
+    .filter(t => t.links.length > 0);
 
   return `<div class="academy-shell">
     <div class="academy-header">
       <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
         <button role="tab" aria-selected="${tab === 'architecture'}" class="academy-tab ${tab === 'architecture' ? 'active' : ''}" data-academy-tab="architecture">${icon('server')} DC Architecture <span class="tab-pill">${DC_ARCHITECTURE.length}</span></button>
+        <button role="tab" aria-selected="${tab === 'study'}" class="academy-tab ${tab === 'study' ? 'active' : ''}" data-academy-tab="study">${icon('play')} Guidance &amp; Study <span class="tab-pill">${totalVideos}</span></button>
         <button role="tab" aria-selected="${tab === 'lessons'}" class="academy-tab ${tab === 'lessons' ? 'active' : ''}" data-academy-tab="lessons">${icon('book')} Interactive Lessons <span class="tab-pill">${masteredLessons.length}/${LESSONS.length}</span></button>
         <button role="tab" aria-selected="${tab === 'quiz'}" class="academy-tab ${tab === 'quiz' ? 'active' : ''}" data-academy-tab="quiz">${icon('flag')} Certification Quiz <span class="tab-pill">${masteredQuizzes.length}/${QUIZZES.length}</span></button>
         <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('terminal')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
@@ -75,6 +88,62 @@ export function academyMarkup(game, state, icon, button) {
           <button class="btn secondary" data-view="shadow">${icon('flag')} Watch in Shadow Mode</button>
         </div>
       </section>
+    </div>` : ''}
+
+    ${tab === 'study' ? `<div class="academy-body study-shell">
+      <section class="panel study-hero">
+        <div>
+          <span class="eyebrow">CURATED GUIDANCE LINKS &amp; INTERVIEW STUDY MATERIAL</span>
+          <h2>Video Library, Command Cheat Sheets &amp; Interview Prep</h2>
+          <p>Curated video explainers across 9 core tracks plus distilled SRE Triage cheat sheets (Scope Triage, 5-Phase Turnup Lifecycle, Linux/K8s/Hardware commands, and speak-out-loud interview scenarios).</p>
+        </div>
+      </section>
+
+      <div class="study-sheets-grid">
+        ${STUDY_SHEETS.map(sheet => `<article class="panel study-sheet">
+          <span class="lesson-cat">${escape(sheet.tag)}</span>
+          <h3>${escape(sheet.title)}</h3>
+          <ul>${sheet.points.map(p => `<li>${escape(p).replace(/`(.+?)`/g, '<code>$1</code>')}</li>`).join('')}</ul>
+        </article>`).join('')}
+      </div>
+
+      <section class="panel interview-qa-panel">
+        <div class="qa-head">
+          <div><span class="eyebrow">PRACTICE SCENARIOS · SPEAK OUT LOUD FIRST</span><h3>SRE Triage &amp; Turnup Interview Q&amp;A</h3></div>
+          <small class="muted">Answer out loud before expanding the structured triage walk-through.</small>
+        </div>
+        <div class="qa-list">
+          ${INTERVIEW_QA.map((item, idx) => `<details class="qa-card" ${idx === 0 ? 'open' : ''}>
+            <summary><span>Q${idx + 1}</span> <strong>${escape(item.q)}</strong></summary>
+            <p>${escape(item.a).replace(/`(.+?)`/g, '<code>$1</code>')}</p>
+          </details>`).join('')}
+        </div>
+      </section>
+
+      <section class="panel video-controls">
+        <div class="video-controls-top">
+          <div><span class="eyebrow">32 CURATED VIDEO GUIDANCE LINKS</span><h3>Watch by Topic</h3></div>
+          <label class="sr-only" for="study-search">Filter guidance videos</label>
+          <input id="study-search" type="search" placeholder="Search videos (OSI, Subnetting, VLAN, ARP, BGP, DORA, PXE, Redfish, Kubernetes...)" value="${escape(studyQuery)}">
+        </div>
+        <div class="glossary-filters">
+          <button class="filter-pill ${studyTrack === 'All' ? 'active' : ''}" data-study-track="All">All (${totalVideos})</button>
+          ${VIDEO_TRACKS.map(t => `<button class="filter-pill ${studyTrack === t.id ? 'active' : ''}" data-study-track="${t.id}">${escape(t.category)} (${t.links.length})</button>`).join('')}
+        </div>
+      </section>
+
+      <div class="video-tracks-grid">
+        ${filteredTracks.length ? filteredTracks.map(track => `<section class="panel video-track-card">
+          <div class="video-track-head"><h3>${escape(track.category)}</h3><span class="count-badge">${track.links.length}</span></div>
+          <div class="video-links">
+            ${track.links.map(v => `<a class="video-link-row" href="${escape(v.url)}" target="_blank" rel="noopener noreferrer">
+              <span class="video-play">${icon('play')}</span>
+              <div><strong>${escape(v.title)}</strong><small>${escape(v.source)}</small></div>
+              <span class="ext-arrow">↗</span>
+            </a>`).join('')}
+          </div>
+        </section>`).join('') : '<div class="panel empty-state"><h3>No matching videos found.</h3><p>Try clearing the search box or switching back to All topics.</p></div>'}
+      </div>
     </div>` : ''}
 
     ${tab === 'lessons' ? `<div class="academy-body">

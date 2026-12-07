@@ -35,7 +35,7 @@ let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: ''
 let rackUi = { doorOpen: true, anim: 'idle', stepType: '' };
 let techTimers = [];
 let keys = new Set();
-let academyState = { tab: 'architecture', archLayer: 'facilities', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+let academyState = { tab: 'architecture', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
 let onboarding = { active: false, step: 0 };
 let shadowState = { levelId: 'level1', stepIndex: 0, playing: false, feedback: {} };
 let shadowTimer = null;
@@ -665,6 +665,8 @@ document.addEventListener('click', event => {
   }
   const academyTab = event.target.closest('[data-academy-tab]');
   if (academyTab) { playSfx('click'); academyState.tab = academyTab.dataset.academyTab; render(); return; }
+  const studyTrackBtn = event.target.closest('[data-study-track]');
+  if (studyTrackBtn) { playSfx('click'); academyState.studyTrack = studyTrackBtn.dataset.studyTrack; render(); return; }
   const archLayerBtn = event.target.closest('[data-arch-layer]');
   if (archLayerBtn) { playSfx('click'); academyState.archLayer = archLayerBtn.dataset.archLayer; render(); return; }
   const openLessonBtn = event.target.closest('[data-open-lesson]');
@@ -683,6 +685,7 @@ document.addEventListener('click', event => {
       playSfx('click');
       if (mat.tab) academyState.tab = mat.tab;
       if (mat.archLayer) academyState.archLayer = mat.archLayer;
+      if (mat.studyTrack) academyState.studyTrack = mat.studyTrack;
       if (mat.lessonId) academyState.openLessonId = mat.lessonId;
       if (mat.glossaryQuery !== undefined) academyState.glossaryQuery = mat.glossaryQuery;
       navigate('guide');
@@ -806,7 +809,7 @@ document.addEventListener('click', event => {
   if (action === 'reset-confirm') {
     try { localStorage.removeItem(STORAGE); } catch (error) { toast('Cannot clear storage: ' + error.message, true); return; }
     game = newGame(); selected = 'INC-1001'; bootError = ''; saveError = ''; view = 'overview'; cliHistory = [];
-    academyState = { tab: 'architecture', archLayer: 'facilities', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+    academyState = { tab: 'architecture', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
     $('#modal').close(); save(); render(); toast('A fresh career. Same steady hands.');
     return;
   }
@@ -856,6 +859,11 @@ document.addEventListener('input', event => {
     academyState.glossaryQuery = event.target.value;
     render();
     const input = $('#glossary-search');
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  } else if (event.target.id === 'study-search') {
+    academyState.studyQuery = event.target.value;
+    render();
+    const input = $('#study-search');
     if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
   }
 });

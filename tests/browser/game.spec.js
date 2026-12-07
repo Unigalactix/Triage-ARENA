@@ -272,4 +272,10 @@ test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift)
   await expect(page.locator('.jira-tag')).toHaveText('TURNUP-4101');
   await expect(page.locator('.ticket-brief')).toContainText('RB-OPT-104');
   await page.screenshot({ path: 'test-results/realtime-ticket-hud.png', fullPage: true });
+  await page.getByRole('button', { name: /Field guide/ }).click();
+  await page.getByRole('tab', { name: /Guidance & Study/ }).click();
+  await expect(page.locator('.video-link-row')).toHaveCount(33);
+  await page.locator('#study-search').fill('Redfish');
+  await expect(page.locator('.video-link-row')).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/guidance-study.png', fullPage: true });
 });

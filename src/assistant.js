@@ -43,6 +43,35 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
+  // 1b2. Video guidance, interview prep, cheat sheets & networking/Linux/K8s fundamentals!
+  if (/video|youtube|watch|study|cheat sheet|interview|osi|subnet|cidr|arp|tcp|mtu|cloud-init|crashloop|oomkilled|imagepull|giaddr|df -h|disk full/.test(lower)) {
+    const track =
+      /osi|subnet|cidr|arp|tcp|mtu|vlan|bgp/.test(lower) ? 'net-foundations'
+        : /dhcp|dora|giaddr|relay/.test(lower) ? 'dhcp'
+          : /dns|ntp|cert|mtls|openssl/.test(lower) ? 'dns-ntp-certs'
+            : /pxe|ipxe|uefi|bios|cloud-init|subiquity/.test(lower) ? 'netboot'
+              : /ipmi|oob|bmc|redfish|ecc|memory|ram/.test(lower) ? 'hw-oob'
+                : /linux|systemctl|journalctl|df -h|disk/.test(lower) ? 'linux'
+                  : /k8s|kube|pod|crashloop|oomkilled|imagepull/.test(lower) ? 'kubernetes'
+                    : /sre|sli|slo|sla|postmortem|devops|incident/.test(lower) ? 'sre-ops'
+                      : /architect|data center|cool|power|spine|leaf/.test(lower) ? 'dc-arch'
+                        : 'All';
+    const quickFact =
+      /osi/.test(lower) ? 'Use the OSI model bottom-up: L1 cable/optic -> L2 VLAN/ARP -> L3 subnet/gateway/BGP -> L4 TCP timeout (blocked/down) vs refused (port closed) -> L5–7 DNS/mTLS/app.'
+        : /subnet|cidr/.test(lower) ? 'Quick IPv4 CIDR sizes: `/24 = 256` (254 hosts), `/25 = 128`, `/26 = 64`, `/27 = 32`, `/28 = 16`, `/30 = 4`. Private ranges: `10/8`, `172.16/12`, `192.168/16`.'
+          : /crashloop|oomkilled|imagepull/.test(lower) ? 'K8s pod states (`kubectl -n <ns>`): `CrashLoopBackOff` (starts & crashes), `Pending` (scheduling/resources), `ImagePullBackOff` (image/auth), `OOMKilled` (memory limit exceeded).'
+            : /mtu/.test(lower) ? 'An MTU mismatch causes small requests (like pings/handshakes) to succeed while large data transfers hang or stall.'
+              : /giaddr/.test(lower) ? 'The ToR switch DHCP relay stamps its own gateway IP (`giaddr`) onto the forwarded Discover packet so Kea knows which rack subnet/scope to assign an IP from.'
+                : 'Open **Guidance & Study** for 32 curated YouTube video explainers across 9 tracks, distilled SRE command cheat sheets, and speak-out-loud interview practice Q&As!';
+    return {
+      answer: `${quickFact}`,
+      actions: [
+        { label: track === 'All' ? 'Open Guidance & Study Library' : 'Watch Matching Video Track', material: { tab: 'study', studyTrack: track } },
+        { label: 'Explore 5-Layer DC Architecture', material: { tab: 'architecture', archLayer: 'facilities' } },
+      ],
+    };
+  }
+
   // 1c. Data Center Architecture, AI/TPU Superpod Turnup & targeted study-material guidance!
   if (/architect|how does a data center|layers|stack|blueprint|power|cooling|aisle|pdu|psu|leaf|spine|ecmp|bgp|dora|dhcp|kea|pxe|ipxe|subiquity|vlan|dns|coredns|mtls|ntp|cert|rack|optic|ocs|ici|cable dance|dimm|ecc|pcie|bmc|ipmi|redfish|crr|netbox|dcim|foundry|tray|teleport|tsh|kubectl|kubernetes|temporal|coc|certificate of completion|15|escalat|runbook|interview/.test(lower)) {
     const termMatch = GLOSSARY.find(entry => lower.includes(entry.term.toLowerCase().split(' ')[0]) || lower.includes(entry.short.toLowerCase()));
@@ -64,6 +93,7 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
         actions: [
           { label: `Open ${layer.layer} Blueprint`, material: { tab: 'architecture', archLayer: layer.id } },
           { label: 'Study Matching Lesson (+15 XP)', material: { tab: 'lessons', lessonId: lessonOverride } },
+          { label: 'Watch Guidance Videos', material: { tab: 'study', studyTrack: layer.id === 'facilities' ? 'dc-arch' : layer.id === 'physical' ? 'hw-oob' : layer.id === 'network' ? 'net-foundations' : layer.id === 'control' ? 'dhcp' : 'sre-ops' } },
           { label: layer.practiceLabel, view: layer.practiceView },
         ],
       };
