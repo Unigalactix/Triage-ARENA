@@ -43,6 +43,9 @@ test('optics incident can be diagnosed, repaired, retested, closed, and restored
   await expect(page.locator('.domain-card.chosen')).toContainText('Physical hardware');
   await page.getByRole('button', { name: 'Dispatch physical technician' }).click();
   await page.getByRole('button', { name: /Clean \/ inspect/ }).click();
+  await expect(page.locator('.tech-dispatch-bar')).toContainText('Rack A-03');
+  await expect(page.locator('#tech-avatar')).toBeVisible();
+  await page.screenshot({ path: 'test-results/dc-tech-dispatch.png', fullPage: true });
   await expect(page.locator('.status-tag').first()).toHaveText('Fixed');
   await page.getByRole('button', { name: 'Move to Retest', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Close incident' })).toBeDisabled();

@@ -35,7 +35,7 @@ export function nearestInteractable(game, player) {
   return best;
 }
 
-export function floorMapMarkup(game, selectedItem, player, interactiveFloor) {
+export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tech = null) {
   const level = RANKS.indexOf(rankFor(game.xp));
   const columns = 4 + level * 2;
   const floorColumns = 4 + columns * 2;
@@ -82,6 +82,19 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor) {
   const px = player ? player.x : 405;
   const py = player ? player.y : 272;
   const near = interactiveFloor && player ? nearestInteractable(game, player) : null;
+  const techMarkup = tech ? `
+    ${tech.active ? `<line id="tech-route" x1="${tech.x.toFixed(1)}" y1="${tech.y.toFixed(1)}" x2="${tech.tx.toFixed(1)}" y2="${tech.ty.toFixed(1)}" stroke="#f5ad58" stroke-width="2.2" stroke-dasharray="5 5" class="flow-line"/>` : ''}
+    <g id="tech-avatar" transform="translate(${tech.x.toFixed(1)} ${tech.y.toFixed(1)})">
+      <ellipse cy="11" rx="13" ry="5.5" fill="#04131d" opacity=".8"/>
+      <circle cy="9" r="15" fill="none" stroke="#f5ad58" stroke-width="1.3" opacity="${tech.active ? '.85' : '.35'}"/>
+      <path d="M-5 0v9m9-8v10" stroke="#7899a8" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-7-11 6-9 8 3-8-1Z" fill="#f59e0b"/>
+      <circle cy="-18" r="6" fill="#f1d5b0"/>
+      <path d="M-7-20q7-9 14 0Z" fill="#f5ad58" stroke="#7a4c08" stroke-width=".7"/>
+      <rect x="-24" y="-40" width="48" height="14" rx="4" fill="#3a270d" stroke="#f5ad58" stroke-width=".9"/>
+      <text y="-30" text-anchor="middle" fill="#ffe2a8" font-size="7.5" font-weight="700" font-family="Consolas,monospace">DC TECH</text>
+      ${tech.status ? `<g transform="translate(0 -56)"><rect x="-86" y="-12" width="172" height="20" rx="10" fill="#2c1f0c" stroke="#f5ad58"/><text y="2" text-anchor="middle" fill="#ffdf9e" font-size="8.5" font-weight="700">${escape(tech.status)}</text></g>` : ''}
+    </g>` : '';
 
   return `<svg class="datacenter-map ${interactiveFloor ? 'walkable-map' : ''}" viewBox="0 0 ${width} ${height}" aria-label="Interactive isometric data center with ${positions.length} server racks" role="img">
     <defs>
@@ -93,7 +106,8 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor) {
     <path d="m275 182 240 112" stroke="#53b3ff" stroke-width="1.5" stroke-dasharray="4 7" opacity=".4" class="flow-line"/>
     ${racks}
     ${stationsMarkup}
-    <g id="player-avatar" transform="translate(${px} ${py})">
+    ${techMarkup}
+    ${player ? `<g id="player-avatar" transform="translate(${px} ${py})">
       <ellipse cy="11" rx="14" ry="6" fill="#04131d" opacity=".8"/>
       <circle cy="9" r="16" fill="none" stroke="#2ee2c0" stroke-width="1.2" opacity=".45"/>
       <path d="M-5 0v9m9-8v10" stroke="#96d6ce" stroke-width="4.2" stroke-linecap="round"/>
@@ -102,7 +116,7 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor) {
       <path d="M-6.5-20q6.5-10 13 2" fill="#143242"/>
       <rect x="-18" y="-39" width="36" height="14" rx="4" fill="#0b2430" stroke="#2ee2c0" stroke-width=".8"/>
       <text y="-29" text-anchor="middle" fill="#aef7e8" font-size="7.5" font-weight="700" font-family="Consolas,monospace">YOU</text>
-    </g>
+    </g>` : ''}
     <text x="198" y="346" fill="#5295a6" font-size="9.5" font-weight="700" letter-spacing="3" transform="rotate(25 198 346)">COLD AISLE</text>
     <text x="${width - 255}" y="${height - 115}" fill="#c47e5c" font-size="9.5" font-weight="700" letter-spacing="3" transform="rotate(-25 ${width - 255} ${height - 115})">HOT AISLE</text>
     ${near ? `<g class="interact-prompt" transform="translate(${px} ${py - 56})"><rect x="-78" y="-13" width="156" height="22" rx="11" fill="#079c83" stroke="#9cf5e3"/><text y="2" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">[E] Inspect ${escape(near.label)}</text></g>` : ''}

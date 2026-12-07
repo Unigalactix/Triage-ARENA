@@ -2,7 +2,7 @@ import { academyMarkup } from './academy.js';
 import { askAssistant, assistantMarkup } from './assistant.js';
 import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
 import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH } from './engine.js';
-import { floorMapMarkup, nearestInteractable, rackCutawayMarkup } from './floor.js';
+import { floorMapMarkup, nearestInteractable, rackCutawayMarkup, rackPositions } from './floor.js';
 import { ONBOARDING_STEPS, onboardingBannerMarkup, SHADOW_LEVELS, shadowModeMarkup } from './onboarding.js';
 import { isMuted, playSfx, toggleMute } from './sfx.js';
 
@@ -23,6 +23,8 @@ let bootError = '';
 let drawerOpen = true;
 let cliHistory = [];
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
+let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay' };
+let techResetTimer = null;
 let keys = new Set();
 let academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
 let onboarding = { active: false, step: 0 };
@@ -253,7 +255,7 @@ function floorStage(data, rank, urgent) {
   return `<div class="floor-world">
     <div class="floor-canvas-wrap">
       ${urgent && game.phase === 'running' ? `<button class="pager-pill" data-incident="${urgent.id}"><span class="pager-dot"></span><strong>PAGER · ${urgent.id}:</strong> ${escape(caseFor(urgent).title)} <span>(Rack ${caseFor(urgent).rack})</span> ${icon('arrow')}</button>` : ''}
-      ${floorMapMarkup(game, selectedItem(), player, true)}
+      ${floorMapMarkup(game, selectedItem(), player, true, tech)}
       <div class="floor-controls-hint">
         <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> or <strong>Click</strong> to walk</span>
         <span><kbd>E</kbd> Interact</span>
@@ -419,8 +421,13 @@ function hall() {
   return `${incidentPicker('hall')}${incidentContext()}<div class="hall-grid">
     <div class="hall-left-col">
       <section class="panel hall-preview">
-        <div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE · HALL ${rankFor(game.xp).hall}</span><h2>Click any rack to inspect</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>
-        <div class="map-scene full-map">${floorMapMarkup(game, item, null, false)}</div>
+        <div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE · HALL ${rankFor(game.xp).hall}</span><h2>Live Data Center Floor &amp; Smart Hands Dispatch</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>
+        <div class="tech-dispatch-bar ${tech.active ? 'active' : ''}" role="status">
+          <span class="tech-badge">DC TECH</span>
+          <strong>${escape(tech.phase)}</strong>
+          <small>${tech.rack ? `Target: Rack ${escape(tech.rack)} · ${escape(tech.task)}` : 'Isolate a hardware fault, then dispatch a technician to walk to the rack.'}</small>
+        </div>
+        <div class="map-scene full-map">${floorMapMarkup(game, item, null, false, tech)}</div>
       </section>
       <section class="panel cutaway-panel">${rackCutawayMarkup(item, component)}</section>
     </div>
@@ -523,6 +530,27 @@ function selectIncident(id, route = true) {
   output = '';
   if (route) navigate(caseFor(item).mode === 'hall' || caseFor(item).mode === 'network' ? 'diagnostics' : caseFor(item).mode);
   else render();
+}
+
+function dispatchTechnician(rackId, taskLabel, succeeded) {
+  const pos = rackPositions(game).find(r => r.id === rackId);
+  if (!pos) return;
+  clearTimeout(techResetTimer);
+  tech.active = true;
+  tech.rack = rackId;
+  tech.task = taskLabel;
+  tech.tx = pos.x - 16;
+  tech.ty = pos.y + 18;
+  tech.status = `Walking to ${rackId}...`;
+  tech.phase = `Dispatched -> Walking to Rack ${rackId} (${taskLabel})`;
+  playSfx('step');
+  techResetTimer = setTimeout(() => {
+    tech.x = tech.tx;
+    tech.y = tech.ty;
+    tech.status = succeeded ? `${rackId}: ${taskLabel} ✓` : `${rackId}: Check needed`;
+    tech.phase = succeeded ? `Completed at Rack ${rackId}: ${taskLabel} (Reported back to SRE)` : `Inspected Rack ${rackId}: ${taskLabel} — review debrief`;
+    render();
+  }, 1100);
 }
 
 function handleAssistantQuestion(question) {
@@ -683,7 +711,27 @@ document.addEventListener('click', event => {
     if (view === 'board' && result.output) toast(result.output);
     return;
   }
-  if (action === 'hardware') { act(action, { step: value, component: $('#component').value }); return; }
+  if (action === 'hardware') {
+    const comp = $('#component').value;
+    const targetItem = selectedItem();
+    const res = command(game, targetItem?.id, action, { step: value, component: comp });
+    if (targetItem && targetItem.diagnosis) {
+      dispatchTechnician(caseFor(targetItem).rack, `${value.toUpperCase()} ${comp.toUpperCase()}`, res.ok);
+    }
+    syncOnboardingProgress();
+    feedback(res);
+    return;
+  }
+  if (action === 'feed') {
+    const targetItem = selectedItem();
+    const res = command(game, targetItem?.id, action, value);
+    if (targetItem && targetItem.diagnosis && value === 'restore-a') {
+      dispatchTechnician(caseFor(targetItem).rack, 'Restore PSU Feed A', res.ok);
+    }
+    syncOnboardingProgress();
+    feedback(res);
+    return;
+  }
   if (action === 'duplicate') { act('dispose', { type: 'duplicate', canonical: $('#canonical')?.value }); return; }
   if (action === 'reject') { act('dispose', { type: 'reject' }); return; }
   if (['start', 'next', 'end'].includes(action)) $('#modal').close();
@@ -795,6 +843,14 @@ function movementLoop() {
       player.y += (player.ty - player.y) * 0.14;
       syncAvatar();
     }
+  }
+  if (tech.active && Math.hypot(tech.tx - tech.x, tech.ty - tech.y) > 2) {
+    tech.x += (tech.tx - tech.x) * 0.12;
+    tech.y += (tech.ty - tech.y) * 0.12;
+    const techEl = $('#tech-avatar');
+    if (techEl) techEl.setAttribute('transform', `translate(${tech.x.toFixed(1)} ${tech.y.toFixed(1)})`);
+    const routeEl = $('#tech-route');
+    if (routeEl) { routeEl.setAttribute('x1', tech.x.toFixed(1)); routeEl.setAttribute('y1', tech.y.toFixed(1)); }
   }
   requestAnimationFrame(movementLoop);
 }
