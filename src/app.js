@@ -21,6 +21,7 @@ let saveError = '';
 let toastTimer;
 let bootError = '';
 let drawerOpen = true;
+let beginnerMode = true;
 let cliHistory = [];
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
 let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay' };
@@ -209,15 +210,16 @@ function render() {
         </div>
 
         <div class="hud-kpis" aria-label="Live shift metrics">
-          <div class="kpi"><span>MTTR</span><strong><b data-stat="mttr">${data.mttr || '--'}</b>m</strong></div>
-          <div class="kpi"><span>SLA</span><strong><b data-stat="sla">${data.sla}</b>%</strong></div>
-          <div class="kpi"><span>SAVED</span><strong data-stat="avoided">${money(game.avoided)}</strong></div>
-          <div class="kpi"><span>UPTIME</span><strong><b data-stat="uptime">${data.uptime}</b>%</strong></div>
+          <div class="kpi" title="Mean Time to Resolution: average minutes taken to fix each issue"><span>MTTR</span><strong><b data-stat="mttr">${data.mttr || '--'}</b>m</strong></div>
+          <div class="kpi" title="Service Level Agreement: % of issues fixed before their deadline"><span>SLA</span><strong><b data-stat="sla">${data.sla}</b>%</strong></div>
+          <div class="kpi" title="Money saved by diagnosing properly instead of buying unnecessary hardware"><span>SAVED</span><strong data-stat="avoided">${money(game.avoided)}</strong></div>
+          <div class="kpi" title="Percentage of your shift that critical customer services stayed online"><span>UPTIME</span><strong><b data-stat="uptime">${data.uptime}</b>%</strong></div>
         </div>
 
         <div class="hud-right">
           <div class="shift-clock">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>/ 13:00</span></div>
           ${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn')}`}
+          <button class="beginner-toggle ${beginnerMode ? 'on' : ''}" data-action="toggle-beginner" aria-pressed="${beginnerMode}" title="Toggle plain-English translations and everyday analogies for beginners">${icon('book')} <span>${beginnerMode ? 'Plain English: ON' : 'Plain English: OFF'}</span></button>
           <button class="icon-btn" data-action="sound" aria-label="${isMuted() ? 'Unmute sound effects' : 'Mute sound effects'}" title="${isMuted() ? 'Unmute SFX' : 'Mute SFX'}">${icon(isMuted() ? 'mute' : 'sound')}</button>
           <button class="icon-btn" data-action="fullscreen" aria-label="Toggle fullscreen" title="Toggle Fullscreen (F)">${icon('expand')}</button>
           <button class="icon-btn" data-action="how-to" aria-label="How to play" title="How to play">${icon('help')}</button>
@@ -355,6 +357,12 @@ function incidentContext() {
   if (!item) return '';
   const info = caseFor(item);
   const next = STAGES[STAGES.indexOf(item.stage) + 1];
+  const stepNum = finished(item) ? 5
+    : ['Fixed', 'Retest'].includes(item.stage) ? 4
+      : item.diagnosis ? 3
+        : item.stage === 'Open' && item.evidence.length >= 2 ? 2
+          : item.stage === 'Open' ? 1 : 0;
+  const plainSteps = ['1. Claim & Open', '2. Check 2 Clues', '3. Pick Root Cause', '4. Apply Fix', '5. Verify & Close'];
   return `<section class="incident-context panel">
     <div class="context-head">
       <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
@@ -362,6 +370,10 @@ function incidentContext() {
     </div>
     <h2>${escape(info.title)}</h2>
     <p>${escape(info.description)}</p>
+    ${beginnerMode ? `<div class="beginner-strip">
+      <div class="plain-steps" aria-label="Plain-English triage steps">${plainSteps.map((label, idx) => `<span class="${idx < stepNum ? 'done' : idx === stepNum ? 'active' : ''}">${label}</span>`).join('')}</div>
+      <p class="analogy-line">${icon('bulb')} <strong>In everyday terms:</strong> ${escape(info.analogy)} <span class="next-nudge">Next: ${escape(getHint(game, item.id))}</span></p>
+    </div>` : ''}
     <div class="context-actions">
       ${['New', 'Assigned'].includes(item.stage) ? button(item.stage === 'New' ? 'Take ownership' : 'Begin investigation', 'move', 'btn primary', `data-value="${next}"`) : ''}
       ${item.stage === 'Fixed' ? button('Move to Retest', 'move', 'btn primary', 'data-value="Retest"') : ''}
@@ -389,7 +401,7 @@ function diagnostics() {
       <div class="terminal-title"><span class="terminal-dots"><i></i><i></i><i></i></span><span>oncall@${escape(rackName)}:~ · interactive simulated CLI</span>${icon('terminal')}</div>
       <div class="terminal-output" id="terminal-scroll">
         <div class="terminal-welcome">TRIAGE OS <span>v2.0 Interactive Shell</span><br><span class="terminal-muted">Type commands below (try <code>help</code>, <code>journalctl</code>, <code>dmesg</code>, <code>ipmitool sel</code>, <code>show optics</code>, <code>hint</code>, <code>explain mce</code>) or click a source.</span></div>
-        ${item?.evidence.map(key => `<div class="terminal-block"><p><b>oncall@${escape(rackName)}</b><span>:~$</span> ${escape(({ journal: 'journalctl -u service --since shift-start', kernel: 'dmesg | grep -E "MCE|EDAC|AER"', bmc: 'ipmitool sel elist', optics: 'show interfaces transceiver detail' })[key])}</p><pre>${escape(caseFor(item).logs[key])}</pre></div>`).join('') || ''}
+        ${item?.evidence.map(key => `<div class="terminal-block"><p><b>oncall@${escape(rackName)}</b><span>:~$</span> ${escape(({ journal: 'journalctl -u service --since shift-start', kernel: 'dmesg | grep -E "MCE|EDAC|AER"', bmc: 'ipmitool sel elist', optics: 'show interfaces transceiver detail' })[key])}</p><pre>${escape(caseFor(item).logs[key])}</pre>${beginnerMode && caseFor(item).plainLogs?.[key] ? `<div class="plain-log-box"><strong>Plain-English Decoder:</strong> ${escape(caseFor(item).plainLogs[key])}</div>` : ''}</div>`).join('') || ''}
         ${cliHistory.map(entry => `<div class="terminal-block"><p><b>oncall@${escape(rackName)}</b><span>:~$</span> ${escape(entry.cmd)}</p><pre class="${entry.ok ? '' : 'cli-err'}">${escape(entry.out)}</pre></div>`).join('')}
       </div>
       <form id="cli-form" class="cli-form" autocomplete="off">
@@ -436,6 +448,7 @@ function hall() {
       <span class="eyebrow">TECHNICIAN DISPATCH (CRR)</span>
       <h2>Smallest effective repair.</h2>
       <p>Isolate hardware at Diagnostics first. Click a module in the 12U cutaway or pick below. Each dispatch costs 2 energy.</p>
+      ${beginnerMode ? `<div class="callout">${icon('bulb')} <span><strong>Why CRR (Clean → Reseat → Replace)?</strong> Just like a glitchy USB cable or game cartridge: wipe dust first ($0), unplug &amp; push firmly second ($0), and only buy a new part third!</span></div>` : ''}
       <div class="budget-meter"><span>SHIFT HARDWARE BUDGET</span><strong>${money(game.budget)}</strong><small>${money(game.spent)} spent · ${money(game.avoided)} avoided</small></div>
       <label for="component">Target component</label>
       <select id="component">${[['optic', 'Optic / LC connector ($300 replacement)'], ['ram', 'RAM / DIMM ($450 replacement)'], ['pcie', 'PCIe accelerator ($1,200 replacement)'], ['mainboard', 'Motherboard ($2,400 replacement)']].map(([key, title]) => `<option value="${key}" ${component === key ? 'selected' : ''}>${title}</option>`).join('')}</select>
@@ -471,6 +484,7 @@ function network() {
       <span class="eyebrow">LIVE ECMP PACKET SIMULATOR</span>
       <h2>Restore the leaf-spine fabric.</h2>
       <p>Watch live packets route across Spine A and Spine B. Withdraw the black hole before repairing the physical link.</p>
+      ${beginnerMode ? `<div class="callout">${icon('bulb')} <span><strong>Highway analogy:</strong> Spine A and B are two parallel highway lanes. Close broken Lane B first (Withdraw) so cars use Lane A safely, pave Lane B (Repair), then reopen it (Advertise)!</span></div>` : ''}
       <div class="fabric-diagram"><svg viewBox="0 0 500 220" role="img" aria-label="Animated leaf-spine ECMP routing diagram">
         <path id="route-a" d="M125 165 L160 55 L370 165" fill="none" stroke="#0aab8f" stroke-width="3" stroke-dasharray="6 5" class="flow-line"/>
         <path id="route-b" d="M125 165 L340 55 L370 165" fill="none" stroke="${net?.link ? '#0aab8f' : blackhole ? '#ef5350' : '#94a3b8'}" stroke-width="3" stroke-dasharray="${net?.link ? '6 5' : '4 6'}" class="${net?.link || blackhole ? 'flow-line' : ''}"/>
@@ -492,6 +506,7 @@ function network() {
       <span class="eyebrow">DHCP DORA + PXE + DNS PUZZLE</span>
       <h2>From bare metal to first boot.</h2>
       <p>Fix the VLAN relay, replay the four-packet DORA handshake in exact order, then restore PXE and DNS.</p>
+      ${beginnerMode ? `<div class="callout">${icon('bulb')} <span><strong>DORA in plain English:</strong> <b>D</b>iscover ("Anyone have an IP?") → <b>O</b>ffer ("Here's one!") → <b>R</b>equest ("I'll take it!") → <b>A</b>cknowledge ("Confirmed, it's yours!").</span></div>` : ''}
       <div class="boot-step"><span class="step-number">01</span><div><h3>Reach the provisioning subnet</h3><p>Bare-metal provisioning lives on VLAN 120.</p>${button(net?.relay ? icon('check') + ' Relay: VLAN 120' : 'Correct DHCP relay (110 → 120)', 'network', 'btn secondary', `data-value="relay" ${net?.relay ? 'disabled' : ''}`)}</div></div>
       <div class="boot-step"><span class="step-number">02</span><div><h3>Complete DORA in order (${net?.dora.length || 0}/4)</h3><div class="dora-chain">${['Discover', 'Offer', 'Request', 'Acknowledge'].map(packet => button(`${net?.dora.includes(packet) ? icon('check') : ''}${packet}`, 'network', `dora-packet ${net?.dora.includes(packet) ? 'done' : ''}`, `data-value="${packet}" ${net?.dora.includes(packet) ? 'disabled' : ''}`)).join('')}</div></div></div>
       <div class="boot-step"><span class="step-number">03</span><div><h3>Finish the boot chain</h3><div class="button-row">${button(net?.pxe ? icon('check') + ' PXE ready' : 'Set PXE boot filename', 'network', 'btn secondary', `data-value="pxe" ${net?.pxe ? 'disabled' : ''}`)}${button(net?.dns ? icon('check') + ' DNS ready' : 'Restore DNS resolver', 'network', 'btn secondary', `data-value="dns" ${net?.dns ? 'disabled' : ''}`)}</div></div></div>
@@ -654,6 +669,13 @@ document.addEventListener('click', event => {
   if (action === 'close-modal') { $('#modal').close(); return; }
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
+  if (action === 'toggle-beginner') {
+    beginnerMode = !beginnerMode;
+    playSfx('click');
+    render();
+    toast(beginnerMode ? 'Plain-English Guide enabled: log decoders & analogies shown.' : 'Plain-English Guide hidden for pro view.');
+    return;
+  }
   if (action === 'fullscreen') { toggleFullscreen(); return; }
   if (action === 'assistant-toggle') {
     assistantState.open = !assistantState.open;

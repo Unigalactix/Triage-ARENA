@@ -17,6 +17,13 @@ export const CASES = {
       bmc: 'System health OK. DIMMs, fans, PSUs nominal. Both A/B feeds available.',
       optics: 'eth1/17 Rx -18.4 dBm (low). Peer Tx nominal. Inspection: contaminated LC connector.',
     },
+    plainLogs: {
+      journal: 'Network port 17 keeps disconnecting and scrambling data (14,208 corrupted frames). Restarting software didn\'t fix it, which hints at a physical cable/light problem.',
+      kernel: 'The server\'s CPU and memory are 100% healthy — no hardware crashes inside the server itself.',
+      bmc: 'Power supplies, fans, and RAM all look totally normal.',
+      optics: 'The fiber-optic light signal is way too weak (-18.4 dBm) because dust is smudged on the glass tip of the connector — like a dirty camera lens! Cleaning it fixes it for $0.',
+    },
+    analogy: 'Think of a dusty glass camera lens or smudged fiber cable: wipe it clean first instead of replacing the whole camera!',
     hints: [
       'Check service logs (`journalctl`) and optical link telemetry (`show optics`) to see why eth1/17 is flapping.',
       'Rx power is -18.4 dBm with CRC errors and a contaminated LC connector — this is a Physical Hardware fault.',
@@ -37,6 +44,13 @@ export const CASES = {
       bmc: 'No hardware alarms. Power and inlet temperature within limits.',
       optics: 'All uplinks: Rx -2.1 dBm. CRC counters stable at 0.',
     },
+    plainLogs: {
+      journal: 'Right after software update v2.8 went live at 9:02 AM, the checkout program started crashing on every order because of a coding bug ("cannot read property total").',
+      kernel: 'The physical computer (CPU, memory, network card) has zero errors.',
+      bmc: 'No physical hardware warnings — power and cooling are healthy.',
+      optics: 'All fiber cables have strong light (-2.1 dBm) and zero errors.',
+    },
+    analogy: 'Just like an app crashing right after an update on your phone — roll back to the previous working version immediately!',
     hints: [
       'Inspect `journalctl` and `dmesg` to correlate the 500 errors with recent deployments.',
       'A `TypeError` started right after v2.8 deployed while hardware is clean — isolate Code Regression.',
@@ -57,6 +71,13 @@ export const CASES = {
       bmc: 'No SEL events. PSU A and B healthy.',
       optics: 'Leaf-spine links healthy; no packet drops.',
     },
+    plainLogs: {
+      journal: 'At 9:10 AM someone edited a settings file (CHG-204) and accidentally pointed the live production servers to the "staging" test password/audience instead of "prod".',
+      kernel: 'Server CPU and memory are running normally.',
+      bmc: 'All physical parts and power supplies are healthy.',
+      optics: 'Network connections are clean with zero dropped data.',
+    },
+    analogy: 'The code isn\'t broken — someone just typed the wrong Wi-Fi / login address into the settings file!',
     hints: [
       'Inspect `journalctl` and a second source (such as BMC or kernel) to rule out host issues.',
       'Change CHG-204 pointed production workers at `api://jobs-staging` — isolate Configuration.',
@@ -77,6 +98,13 @@ export const CASES = {
       bmc: 'SEL: uncorrectable ECC DIMM_B1. Maintenance window approved; node powered off and isolated.',
       optics: 'Rx power nominal; CRC 0. Network is not the fault domain.',
     },
+    plainLogs: {
+      journal: 'This server was safely emptied of customer apps ("drained") because it kept crashing whenever it tried to read memory.',
+      kernel: 'The operating system\'s memory guard caught an unfixable hardware error on RAM stick "DIMM_B1".',
+      bmc: 'The server\'s built-in hardware monitor independently confirms RAM stick "DIMM_B1" has failed and is safe to service.',
+      optics: 'Fiber cables are totally healthy — this is a RAM stick problem, not a network problem.',
+    },
+    analogy: 'Like a faulty RAM stick in a PC causing blue screens — follow Clean → Reseat → Replace to prove it truly needs a swap.',
     hints: [
       'Correlate `dmesg` (EDAC/MCE) with `ipmitool sel` (BMC) to confirm the physical fault domain.',
       'Both kernel and BMC point to uncorrectable ECC on DIMM_B1 — isolate Physical Hardware.',
@@ -97,6 +125,13 @@ export const CASES = {
       bmc: 'Chassis health normal. No power failures.',
       optics: 'Spine B uplink: loss of signal. Spine A: healthy.',
     },
+    plainLogs: {
+      journal: 'The network router is still sending traffic toward "Spine B" even though the road to Spine B is closed! That creates a black hole that drops packets.',
+      kernel: 'The server\'s network card and memory are fine.',
+      bmc: 'Chassis power and cooling are fine.',
+      optics: 'Spine B has no light signal (broken link), while Spine A is completely healthy.',
+    },
+    analogy: 'Like a two-lane highway where Lane B has a giant pothole: close Lane B first (Withdraw), fix it, then reopen it (Advertise)!',
     hints: [
       'Check `journalctl` and optical telemetry to see why Spine B is dropping packets.',
       'BGP still advertises a dead next hop — isolate Configuration, then open Network Lab.',
@@ -117,6 +152,13 @@ export const CASES = {
       bmc: 'Boot target network. Both power feeds nominal.',
       optics: 'Provisioning uplink healthy; no loss of signal.',
     },
+    plainLogs: {
+      journal: 'New servers cannot start up over the network because: (1) the DHCP forwarder is listening on the wrong network (VLAN 110 instead of 120), (2) no startup file is listed, and (3) DNS phonebook is unreachable.',
+      kernel: 'The server\'s network card passed its hardware self-test.',
+      bmc: 'Power and boot-from-network settings are healthy.',
+      optics: 'Physical network cables are healthy.',
+    },
+    analogy: 'Think of a new employee arriving on Day 1: they need the right building entrance (VLAN 120), an ID badge (DHCP DORA), their desk map (PXE), and the company directory (DNS).',
     hints: [
       'Inspect `journalctl` and `dmesg` or `bmc` to confirm the NIC is fine and provisioning config is broken.',
       'Wrong VLAN relay, missing PXE filename, and broken DNS — isolate Configuration and open Network Lab.',
@@ -137,6 +179,13 @@ export const CASES = {
       bmc: 'SEL: AC lost on PSU_A. PDU-A upstream breaker alarm. PSU_B: input present.',
       optics: 'Network links healthy.',
     },
+    plainLogs: {
+      journal: 'Servers are still running ONLY because backup Power Cord B is carrying all the electricity (61% load). Power Cord A went dark.',
+      kernel: 'No software or CPU errors on the servers.',
+      bmc: 'Hardware monitor confirms wall power on Feed A tripped a breaker. Feed B is keeping everything alive.',
+      optics: 'All network cables are healthy.',
+    },
+    analogy: 'Like an airplane flying safely on Engine B after Engine A stops: NEVER turn off Engine B — call facilities to fix Engine A!',
     hints: [
       'Inspect `journalctl` and `ipmitool sel` (BMC) to confirm PSU A lost upstream AC.',
       'Upstream PDU-A breaker tripped — isolate Physical Hardware and open Rack & CRR.',
@@ -157,6 +206,13 @@ export const CASES = {
       bmc: 'Slot 4 presence intermittent. Approved maintenance: host isolated and powered off.',
       optics: 'All network optics healthy.',
     },
+    plainLogs: {
+      journal: 'After someone worked on this server recently, its GPU accelerator card disappeared from the system.',
+      kernel: 'The expansion slot (PCIe slot 4) cannot talk reliably to the GPU card.',
+      bmc: 'The slot detects the card flickering in and out — classic sign it wasn\'t pushed all the way in!',
+      optics: 'All network cables are healthy.',
+    },
+    analogy: 'Like a loose plug or graphics card not clicked all the way into its slot — clean the contacts and firmly reseat it before buying a $1,200 replacement!',
     hints: [
       'Inspect `dmesg` (PCIe AER) and `ipmitool sel` (slot 4 presence intermittent).',
       'Intermittent slot presence after maintenance indicates Physical Hardware.',
@@ -177,6 +233,13 @@ export const CASES = {
       bmc: 'No hardware alerts.',
       optics: 'Network normal.',
     },
+    plainLogs: {
+      journal: 'The exact error message and software version (v2.8 TypeError) match INC-1002! Two different people reported the same bug.',
+      kernel: 'No separate server failure.',
+      bmc: 'No hardware problems.',
+      optics: 'Network is normal.',
+    },
+    analogy: 'Like two neighbors calling the fire department about the exact same house fire — combine the reports instead of sending double trucks!',
     hints: [
       'Inspect service logs (`journalctl`) first to compare the error signature against existing tickets.',
       'The stack trace and v2.8 version match INC-1002 (Checkout API returns 500s).',
@@ -197,6 +260,13 @@ export const CASES = {
       bmc: 'No hardware alerts.',
       optics: 'No transport errors.',
     },
+    plainLogs: {
+      journal: 'Testing the URL proves it intentionally says "410 Gone" because that old test link was officially retired (CHG-188). The real website works fine (200 OK)!',
+      kernel: 'No errors on the live website.',
+      bmc: 'No hardware problems.',
+      optics: 'Network is normal.',
+    },
+    analogy: 'Like someone reporting a store is "broken" when they visited the old closed address — check the facts first, then politely close as Invalid with the new address.',
     hints: [
       'Always reproduce before rejecting! Inspect service logs (`journalctl`) to verify the HTTP response.',
       'The endpoint intentionally returns 410 Gone per approved change CHG-188.',

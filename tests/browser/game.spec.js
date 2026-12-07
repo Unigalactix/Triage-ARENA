@@ -199,6 +199,8 @@ test('full-screen desktop stage fits viewport, CLI runs commands, cutaway select
   await page.locator('#cli-input').press('Enter');
   await page.locator('#cli-input').fill('show optics');
   await page.locator('#cli-input').press('Enter');
+  await expect(page.locator('.plain-log-box').first()).toContainText('Plain-English Decoder');
+  await page.screenshot({ path: 'test-results/beginner-diagnostics.png', fullPage: true });
   await page.locator('#cli-input').fill('diagnose hardware');
   await page.locator('#cli-input').press('Enter');
   await expect(page.locator('.domain-card.chosen')).toContainText('Physical hardware');

@@ -28,7 +28,18 @@ export function academyMarkup(game, state, icon, button) {
       </div>
     </div>
 
-    ${tab === 'lessons' ? `<div class="academy-body lessons-grid">
+    ${tab === 'lessons' ? `<div class="academy-body">
+      <section class="panel beginner-primer">
+        <span class="eyebrow">NEW TO TECH OR DATA CENTERS? START HERE (60-SECOND GUIDE)</span>
+        <h2>What does a Triage Engineer actually do?</h2>
+        <div class="primer-grid">
+          <div class="primer-card"><strong>1. The Data Center (The Building)</strong><p>Imagine a giant library of thousands of stacked computers ("racks") that run websites and apps 24/7. Cold air cools the front; hot air blows out the back.</p></div>
+          <div class="primer-card"><strong>2. You: On-Call Triage Engineer (ER Doctor)</strong><p>Like a hospital triage nurse/doctor, when alerts ring you decide which emergency comes first, check clues ("logs") to find the cause, and pick the safest fix.</p></div>
+          <div class="primer-card"><strong>3. Software vs. Hardware (Brain vs. Body)</strong><p>Bugs in code or settings are fixed remotely on your computer. Broken cables, RAM sticks, or power cords require dispatching a physical <strong>Data Center Technician</strong> to walk to the rack!</p></div>
+          <div class="primer-card"><strong>4. Verify Before Closing (Check the Pulse)</strong><p>You never assume a fix worked — you always retest it before closing the ticket so customers stay happy and the team learns from every incident.</p></div>
+        </div>
+      </section>
+      <div class="lessons-grid">
       <aside class="panel academy-sidebar">
         <span class="eyebrow">LEARNING TRACK</span>
         <h2>Learn by doing.<br>Master the craft.</h2>
@@ -67,6 +78,7 @@ export function academyMarkup(game, state, icon, button) {
           </details>`;
         }).join('')}
       </section>
+      </div>
     </div>` : ''}
 
     ${tab === 'quiz' ? `<div class="academy-body quiz-grid">

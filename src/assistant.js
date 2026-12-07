@@ -4,10 +4,10 @@ import { caseFor, finished, getHint, metrics, rankFor } from './engine.js';
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export const QUICK_QUESTIONS = [
+  'Explain in plain English',
   'What is my next step?',
   'Which incident first?',
   'Which logs should I check?',
-  'Explain this concept',
   'How do I rank up?',
 ];
 
@@ -29,6 +29,17 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     return {
       answer: `Shift ${game.shift} is complete! Review your **Shift Report** for MTTR, SLA%, and XP earned, then click **Prepare next shift** to continue climbing the career ladder.`,
       actions: [{ label: 'View Shift Report', action: 'summary' }],
+    };
+  }
+
+  // 1b. Explain in plain English (zero-jargon beginner explanation!)
+  if (/plain english|simple|eli5|beginner|no experience|don't understand|jargon/.test(lower) && item && info) {
+    const clueSummary = item.evidence.length
+      ? item.evidence.map(key => info.plainLogs?.[key] || info.logs[key]).join(' ')
+      : 'You haven\'t checked any clues yet — open Diagnostics and click 2 log buttons to see their plain-English translations!';
+    return {
+      answer: `**In plain English (${item.id}):** ${info.analogy} **What your clues say so far:** ${clueSummary} **Next easy step:** ${getHint(game, item.id)}`,
+      actions: [{ label: 'Open Diagnostics', view: 'diagnostics' }, { label: 'Open 60-Sec Beginner Guide', view: 'guide' }],
     };
   }
 

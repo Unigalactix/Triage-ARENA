@@ -393,5 +393,6 @@ test('live SRE assistant answers next steps, priority ranking, logs, glossary, a
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Which incident first?').answer, /INC-1002/);
   assert.match(askAssistant(game, 'INC-1001', 'diagnostics', 'Which logs should I check?').answer, /journalctl/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain ECMP').answer, /Equal-Cost Multi-Path/);
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain in plain English').answer, /dusty glass camera lens/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'How do I rank up?').answer, /400 more XP/);
 });
