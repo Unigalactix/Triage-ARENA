@@ -1,9 +1,10 @@
-import { GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
+import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export function academyMarkup(game, state, icon, button) {
-  const { tab, glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
+  const { tab, archLayer = 'facilities', glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
+  const activeLayer = DC_ARCHITECTURE.find(l => l.id === archLayer) || DC_ARCHITECTURE[0];
   const masteredLessons = game.academy?.lessons || [];
   const masteredQuizzes = game.academy?.quizzes || [];
   const categories = ['All', ...new Set(GLOSSARY.map(item => item.category))];
@@ -17,6 +18,7 @@ export function academyMarkup(game, state, icon, button) {
   return `<div class="academy-shell">
     <div class="academy-header">
       <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
+        <button role="tab" aria-selected="${tab === 'architecture'}" class="academy-tab ${tab === 'architecture' ? 'active' : ''}" data-academy-tab="architecture">${icon('server')} DC Architecture <span class="tab-pill">${DC_ARCHITECTURE.length}</span></button>
         <button role="tab" aria-selected="${tab === 'lessons'}" class="academy-tab ${tab === 'lessons' ? 'active' : ''}" data-academy-tab="lessons">${icon('book')} Interactive Lessons <span class="tab-pill">${masteredLessons.length}/${LESSONS.length}</span></button>
         <button role="tab" aria-selected="${tab === 'quiz'}" class="academy-tab ${tab === 'quiz' ? 'active' : ''}" data-academy-tab="quiz">${icon('flag')} Certification Quiz <span class="tab-pill">${masteredQuizzes.length}/${QUIZZES.length}</span></button>
         <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('terminal')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
@@ -27,6 +29,53 @@ export function academyMarkup(game, state, icon, button) {
         ${button('Reset career', 'reset', 'text-btn danger')}
       </div>
     </div>
+
+    ${tab === 'architecture' ? `<div class="academy-body arch-grid">
+      <section class="panel arch-stack-panel">
+        <span class="eyebrow">HYPERSCALE DATA CENTER BLUEPRINT</span>
+        <h2>Click any layer to explore how the cloud runs.</h2>
+        <p>Every customer click travels from top (Layer 5 Apps) down to physical racks, fiber switches, and utility power (Layer 1). Triage means pinpointing <em>which layer</em> failed!</p>
+        <div class="arch-stack" role="list">
+          ${[...DC_ARCHITECTURE].reverse().map(layer => `<button class="arch-layer-btn ${layer.id === activeLayer.id ? 'active' : ''}" data-arch-layer="${layer.id}" style="--layer-color:${layer.color}">
+            <span class="layer-pill">${escape(layer.layer)}</span>
+            <div><strong>${escape(layer.title)}</strong><small>${escape(layer.summary)}</small></div>
+            ${icon('arrow')}
+          </button>`).join('')}
+        </div>
+      </section>
+
+      <section class="panel arch-detail-panel">
+        <div class="arch-detail-head" style="border-left: 4px solid ${activeLayer.color}">
+          <span class="eyebrow">${escape(activeLayer.layer)} · ARCHITECTURE DEEP DIVE</span>
+          <h2>${escape(activeLayer.title)}</h2>
+          <p>${escape(activeLayer.summary)}</p>
+        </div>
+
+        <div class="thought-box">
+          <span>EVERYDAY ANALOGY</span>
+          <p>${escape(activeLayer.analogy)}</p>
+        </div>
+
+        <div class="arch-info-grid">
+          <div class="arch-box">
+            <span>KEY BUILDING BLOCKS</span>
+            <ul>${activeLayer.components.map(c => `<li>${escape(c)}</li>`).join('')}</ul>
+          </div>
+          <div class="arch-box warn-box">
+            <span>WHAT BREAKS AT THIS LAYER</span>
+            <p>${escape(activeLayer.breaks)}</p>
+            <span class="sub-kicker">HOW TRIAGE DETECTS IT</span>
+            <p>${escape(activeLayer.detect)}</p>
+          </div>
+        </div>
+
+        <div class="button-row">
+          <button class="btn primary" data-view="${activeLayer.practiceView}">${icon('play')} ${escape(activeLayer.practiceLabel)}</button>
+          <button class="btn secondary" data-open-lesson="${activeLayer.lessonId}">${icon('book')} Open Matching Lesson (+15 XP)</button>
+          <button class="btn secondary" data-view="shadow">${icon('flag')} Watch in Shadow Mode</button>
+        </div>
+      </section>
+    </div>` : ''}
 
     ${tab === 'lessons' ? `<div class="academy-body">
       <section class="panel beginner-primer">
@@ -54,7 +103,7 @@ export function academyMarkup(game, state, icon, button) {
         ${LESSONS.map((lesson, idx) => {
           const done = masteredLessons.includes(lesson.id);
           const fb = lessonFeedback[lesson.id];
-          return `<details class="panel lesson-card" ${idx === 0 ? 'open' : ''}>
+          return `<details id="${lesson.id}" class="panel lesson-card" ${(state.openLessonId ? state.openLessonId === lesson.id : idx === 0) ? 'open' : ''}>
             <summary>
               <span class="lesson-num ${done ? 'done' : ''}">${done ? icon('check') : String(idx + 1).padStart(2, '0')}</span>
               <div><span class="lesson-cat">${escape(lesson.category)}</span><h3>${escape(lesson.title)}</h3></div>

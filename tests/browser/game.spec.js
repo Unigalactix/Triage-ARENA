@@ -253,5 +253,7 @@ test('live SRE assistant answers live next-step questions and glossary lookups',
   await page.locator('#assistant-input').fill('Explain DORA');
   await page.locator('#assistant-input').press('Enter');
   await expect(page.locator('.assistant-messages')).toContainText('Discover, Offer, Request, Acknowledge');
-  await page.screenshot({ path: 'test-results/live-assistant.png', fullPage: true });
+  await page.locator('.chat-act-btn', { hasText: 'Open Layer 4 Blueprint' }).click();
+  await expect(page.locator('.arch-detail-panel')).toContainText('Provisioning & Control Plane');
+  await page.screenshot({ path: 'test-results/dc-architecture.png', fullPage: true });
 });

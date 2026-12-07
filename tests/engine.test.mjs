@@ -395,4 +395,9 @@ test('live SRE assistant answers next steps, priority ranking, logs, glossary, a
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain ECMP').answer, /Equal-Cost Multi-Path/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain in plain English').answer, /dusty glass camera lens/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'How do I rank up?').answer, /400 more XP/);
+  const archReply = askAssistant(game, 'INC-1001', 'overview', 'How does power and cooling work in a data center?');
+  assert.match(archReply.answer, /Layer 1/);
+  assert.equal(archReply.actions[0].material.tab, 'architecture');
+  assert.equal(archReply.actions[0].material.archLayer, 'facilities');
+  assert.equal(archReply.actions[1].material.lessonId, 'lesson-power');
 });

@@ -1,14 +1,14 @@
-import { GLOSSARY, LESSONS, RANKS } from './content.js';
+import { DC_ARCHITECTURE, GLOSSARY, LESSONS, RANKS } from './content.js';
 import { caseFor, finished, getHint, metrics, rankFor } from './engine.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export const QUICK_QUESTIONS = [
+  'Data center architecture?',
   'Explain in plain English',
   'What is my next step?',
   'Which incident first?',
   'Which logs should I check?',
-  'How do I rank up?',
 ];
 
 export function askAssistant(game, selectedId, currentView, rawQuestion) {
@@ -40,6 +40,38 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     return {
       answer: `**In plain English (${item.id}):** ${info.analogy} **What your clues say so far:** ${clueSummary} **Next easy step:** ${getHint(game, item.id)}`,
       actions: [{ label: 'Open Diagnostics', view: 'diagnostics' }, { label: 'Open 60-Sec Beginner Guide', view: 'guide' }],
+    };
+  }
+
+  // 1c. Data Center Architecture & targeted study-material guidance!
+  if (/architect|how does a data center|layers|stack|blueprint|power|cooling|aisle|pdu|psu|leaf|spine|ecmp|bgp|dora|dhcp|pxe|vlan|dns|rack|optic|dimm|ecc|pcie|bmc|ipmi|crr/.test(lower)) {
+    const termMatch = GLOSSARY.find(entry => lower.includes(entry.term.toLowerCase().split(' ')[0]) || lower.includes(entry.short.toLowerCase()));
+    const pickLayer =
+      /power|cool|aisle|pdu|psu|ups|generator|facilit/.test(lower) ? 'facilities'
+        : /leaf|spine|ecmp|bgp|black hole|routing|fabric/.test(lower) ? 'network'
+          : /dora|dhcp|pxe|vlan|dns|provision|boot/.test(lower) ? 'control'
+            : /rack|optic|dimm|ram|ecc|pcie|bmc|ipmi|crr|hardware|server/.test(lower) ? 'physical'
+              : /app|cloud|api|rollback|config|auth|drv|ticket/.test(lower) ? 'apps'
+                : null;
+    if (pickLayer) {
+      const layer = DC_ARCHITECTURE.find(l => l.id === pickLayer);
+      const termPrefix = termMatch ? `**${termMatch.term} (${termMatch.short}):** ${termMatch.detail} ` : '';
+      return {
+        answer: `${termPrefix}**Architecture (${layer.layer} — ${layer.title}):** ${layer.summary} **Analogy:** ${layer.analogy}`,
+        actions: [
+          { label: `Open ${layer.layer} Blueprint`, material: { tab: 'architecture', archLayer: layer.id } },
+          { label: 'Study Matching Lesson (+15 XP)', material: { tab: 'lessons', lessonId: layer.lessonId } },
+          { label: layer.practiceLabel, view: layer.practiceView },
+        ],
+      };
+    }
+    return {
+      answer: 'A hyperscale data center is built in **5 connected layers**: **L1 Power & Cooling** → **L2 Physical Racks & Compute** → **L3 Leaf-Spine ECMP Network** → **L4 Provisioning Control Plane (DHCP/PXE/DNS)** → **L5 Cloud Applications**. Click below to explore the interactive 5-layer blueprint!',
+      actions: [
+        { label: 'Open DC Architecture Explorer', material: { tab: 'architecture', archLayer: 'facilities' } },
+        { label: '60-Sec Beginner Guide', material: { tab: 'lessons', lessonId: 'lesson-triage' } },
+        { label: 'Watch Shadow Mode', view: 'shadow' },
+      ],
     };
   }
 
@@ -100,14 +132,14 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     if (termMatch) {
       return {
         answer: `**${termMatch.term} (${termMatch.short})** [${termMatch.category}]: ${termMatch.detail}`,
-        actions: [{ label: 'Browse Full Glossary', view: 'guide' }],
+        actions: [{ label: `View "${termMatch.term}" in Glossary`, material: { tab: 'glossary', glossaryQuery: termMatch.term } }],
       };
     }
     const lessonMatch = LESSONS.find(l => lower.includes(l.category.toLowerCase()) || lower.includes(l.title.toLowerCase().split(' ')[0]));
     if (lessonMatch) {
       return {
         answer: `**${lessonMatch.title}**: ${lessonMatch.body} Real-world pattern: \`${lessonMatch.command}\`.`,
-        actions: [{ label: 'Open Interactive Lesson', view: 'guide' }],
+        actions: [{ label: `Open Lesson: ${lessonMatch.title}`, material: { tab: 'lessons', lessonId: lessonMatch.id } }],
       };
     }
   }
@@ -186,9 +218,10 @@ export function assistantMarkup(state, icon) {
       ${state.messages.map(msg => `<div class="chat-msg ${msg.role}">
         <p>${formatAnswer(msg.text)}</p>
         ${msg.actions?.length ? `<div class="chat-actions">${msg.actions.map(act =>
-          act.view ? `<button class="chat-act-btn" data-view="${act.view}">${escape(act.label)} →</button>`
-            : act.incident ? `<button class="chat-act-btn" data-incident="${act.incident}">${escape(act.label)} →</button>`
-              : `<button class="chat-act-btn" data-action="${act.action}">${escape(act.label)} →</button>`
+          act.material ? `<button class="chat-act-btn" data-material='${escape(JSON.stringify(act.material))}'>${escape(act.label)} →</button>`
+            : act.view ? `<button class="chat-act-btn" data-view="${act.view}">${escape(act.label)} →</button>`
+              : act.incident ? `<button class="chat-act-btn" data-incident="${act.incident}">${escape(act.label)} →</button>`
+                : `<button class="chat-act-btn" data-action="${act.action}">${escape(act.label)} →</button>`
         ).join('')}</div>` : ''}
       </div>`).join('')}
     </div>
