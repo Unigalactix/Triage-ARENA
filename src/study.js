@@ -1,3 +1,61 @@
+export const DIAGNOSTIC_RUNBOOK = {
+  whyFour: 'Every hyperscale outage breaks at one of 4 independent boundaries: Software/Config (Service logs), OS-to-Silicon (Kernel & memory), Out-of-Band Chassis/Power (BMC SEL), or Physical Fiber (Link telemetry). Using just these 4 orthogonal sources lets you split any incident in half with 2 independent checks — proving the true fault domain without guessing or replacing healthy hardware.',
+  pillars: [
+    {
+      id: 'journal',
+      name: '1. Service logs',
+      tools: 'systemctl / journalctl',
+      layer: 'Software, Config & Daemons',
+      color: '#38bdf8',
+      why: 'Shows what running applications, deployments, identity configs, and routing/DHCP daemons are complaining about — plus exact timestamps of recent releases or changes.',
+      clues: 'TypeError after release v2.8 · 401 staging audience (CHG-204) · BGP carrier DOWN · PXE-E51 / VLAN 110 · Duplicate signatures · 410 Gone (CHG-188).',
+      tickets: 'Start here on almost EVERY ticket — essential for Code bugs, Config drift, Duplicates, Invalid reports, Network daemons, and correlating deploy timelines.',
+    },
+    {
+      id: 'kernel',
+      name: '2. Kernel & memory',
+      tools: 'dmesg · MCE / EDAC / PCIe AER',
+      layer: 'OS-to-Silicon Hardware Boundary',
+      color: '#a78bfa',
+      why: 'Reports low-level hardware traps seen by the Linux kernel: CPU Machine Check Exceptions (MCE), ECC RAM errors down to the exact DIMM (EDAC), and PCIe bus link failures (AER).',
+      clues: 'EDAC MC0: UE on DIMM_B1 · MCE memory read error · PCIe AER receiver error on slot 4 · OR "0 errors" to rule out hardware!',
+      tickets: 'Crashing/panicking compute nodes (RAM), missing GPUs/accelerators (PCIe), or proving hardware is healthy during software/config incidents.',
+    },
+    {
+      id: 'bmc',
+      name: '3. BMC event log',
+      tools: 'IPMI / SEL / Redfish',
+      layer: 'Out-of-Band Physical Truth',
+      color: '#f59e0b',
+      why: 'Runs on a tiny independent computer on the motherboard — so it stays alive even when Linux freezes! Gives hardware-verified proof of power loss, slot presence, thermals, and ECC faults.',
+      clues: 'SEL: AC lost on PSU_A / PDU-A breaker · Uncorrectable ECC DIMM_B1 · Slot 4 presence intermittent · Safe isolated maintenance status.',
+      tickets: 'Power feed outages (A/B PDU), corroborating kernel RAM/PCIe faults before dispatching a DC Technician, and verifying rack health.',
+    },
+    {
+      id: 'optics',
+      name: '4. Link telemetry',
+      tools: 'DOM (dBm) / CRC counters',
+      layer: 'Physical Fiber & Layer 1 Fabric',
+      color: '#10b981',
+      why: 'Measures real optical laser strength (Rx/Tx in dBm) and corrupted frame counters (CRC) on Top-of-Rack & Spine transceivers — instantly distinguishing dirty/broken fiber from software bugs.',
+      clues: 'Rx -18.4 dBm (low light) · Contaminated LC connector · 14,208 CRC errors · Spine B Loss of Signal (LOS) · OR nominal -2.1 dBm to clear fiber.',
+      tickets: 'Packet loss, flapping ports, degraded ECMP/Spine uplinks, and verifying fiber cleanliness before swapping switches or motherboards.',
+    },
+  ],
+  matrix: [
+    { ticket: 'App 500s after Deploy (SRE-2804)', check: ['Service logs', 'Kernel & memory'], clue: 'TypeError after v2.8 + clean kernel/hardware', domain: 'Code regression', action: 'Roll back release -> Retest -> Close' },
+    { ticket: 'Auth / Token 401 Drift (INFRA-1922)', check: ['Service logs', 'BMC event log'], clue: '401 staging audience (CHG-204) + healthy host', domain: 'Configuration', action: 'Restore approved config -> Retest -> Close' },
+    { ticket: 'Packet Loss / Link Flaps (TURNUP-4101)', check: ['Service logs', 'Link telemetry'], clue: 'CRC errors + Rx -18.4 dBm contaminated LC optic', domain: 'Physical hardware', action: 'DC Tech CRR Step 1: Clean Optic ($0) -> Retest' },
+    { ticket: 'Compute Node Memory Crash (HW-3310)', check: ['Kernel & memory', 'BMC event log'], clue: 'EDAC/MCE UE + BMC SEL both cite DIMM_B1', domain: 'Physical hardware', action: 'DC Tech CRR: Clean -> Reseat -> Replace RAM ($450)' },
+    { ticket: 'Missing PCIe GPU Card (HW-3349)', check: ['Kernel & memory', 'BMC event log'], clue: 'PCIe AER Slot 4 + intermittent slot presence', domain: 'Physical hardware', action: 'DC Tech CRR: Clean -> Reseat PCIe ($0) -> Retest' },
+    { ticket: 'Rack Power Feed A Lost (FAC-1104)', check: ['Service logs', 'BMC event log'], clue: 'PSU_A AC lost / PDU-A breaker; Feed B at 61%', domain: 'Physical hardware', action: 'Preserve Feed B! Dispatch Restore Feed A -> Retest' },
+    { ticket: 'ECMP Spine Black Hole (NET-5018)', check: ['Service logs', 'Link telemetry'], clue: 'BGP advertises Spine B while uplink has LOS', domain: 'Configuration', action: 'Network Lab: Withdraw B -> Repair -> Advertise -> Probe' },
+    { ticket: 'PXE / DHCP Boot Stuck (TURNUP-4188)', check: ['Service logs', 'Kernel & memory'], clue: 'PXE-E51 VLAN 110 != 120 + NIC hardware OK', domain: 'Configuration', action: 'Network Lab: VLAN 120 Relay -> DORA -> PXE & DNS -> Probe' },
+    { ticket: 'Duplicate Outage Report (SUP-7712)', check: ['Service logs'], clue: 'Exact same v2.8 TypeError signature as INC-1002', domain: 'Duplicate', action: 'DRV Board: Link Duplicate -> INC-1002' },
+    { ticket: 'Retired Staging URL Alert (SUP-7740)', check: ['Service logs'], clue: 'Documented 410 Gone (CHG-188); prod URL 200 OK', domain: 'Invalid report', action: 'DRV Board: Reject invalid report with evidence' },
+  ],
+};
+
 export const VIDEO_TRACKS = [
   {
     id: 'dc-arch',

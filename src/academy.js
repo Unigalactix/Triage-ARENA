@@ -1,5 +1,5 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
-import { INTERVIEW_QA, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
+import { DIAGNOSTIC_RUNBOOK, INTERVIEW_QA, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -30,6 +30,7 @@ export function academyMarkup(game, state, icon, button) {
   return `<div class="academy-shell">
     <div class="academy-header">
       <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
+        <button role="tab" aria-selected="${tab === 'runbook'}" class="academy-tab ${tab === 'runbook' ? 'active' : ''}" data-academy-tab="runbook">${icon('shield')} Triage Runbook <span class="tab-pill">4 Pillars</span></button>
         <button role="tab" aria-selected="${tab === 'architecture'}" class="academy-tab ${tab === 'architecture' ? 'active' : ''}" data-academy-tab="architecture">${icon('server')} DC Architecture <span class="tab-pill">${DC_ARCHITECTURE.length}</span></button>
         <button role="tab" aria-selected="${tab === 'study'}" class="academy-tab ${tab === 'study' ? 'active' : ''}" data-academy-tab="study">${icon('play')} Guidance &amp; Study <span class="tab-pill">${totalVideos}</span></button>
         <button role="tab" aria-selected="${tab === 'lessons'}" class="academy-tab ${tab === 'lessons' ? 'active' : ''}" data-academy-tab="lessons">${icon('book')} Interactive Lessons <span class="tab-pill">${masteredLessons.length}/${LESSONS.length}</span></button>
@@ -42,6 +43,60 @@ export function academyMarkup(game, state, icon, button) {
         ${button('Reset career', 'reset', 'text-btn danger')}
       </div>
     </div>
+
+    ${tab === 'runbook' ? `<div class="academy-body runbook-shell">
+      <section class="panel runbook-hero">
+        <span class="eyebrow">OFFICIAL DIAGNOSTIC RUNBOOK · WHY ONLY THESE 4 SOURCES?</span>
+        <h2>The 4-Pillar Fault Isolation Guide</h2>
+        <p>${escape(DIAGNOSTIC_RUNBOOK.whyFour)}</p>
+        <div class="callout">${icon('bulb')} <span><strong>Golden Rule (2 Independent Clues):</strong> One log shows a <em>symptom</em>; correlating <strong>2 independent pillars</strong> proves the true fault domain (Code, Configuration, or Physical Hardware) and stops expensive guesswork.</span></div>
+      </section>
+
+      <div class="pillars-grid">
+        ${DIAGNOSTIC_RUNBOOK.pillars.map(p => `<article class="panel pillar-card" style="border-top: 4px solid ${p.color}">
+          <div class="pillar-head">
+            <h3>${escape(p.name)}</h3>
+            <code>${escape(p.tools)}</code>
+          </div>
+          <span class="lesson-cat">${escape(p.layer)}</span>
+          <p class="pillar-why">${escape(p.why)}</p>
+          <div class="pillar-detail"><span>KEY SIGNALS TO LOOK FOR</span><p>${escape(p.clues)}</p></div>
+          <div class="pillar-detail use-box"><span>USE FOR THESE TICKETS</span><p>${escape(p.tickets)}</p></div>
+        </article>`).join('')}
+      </div>
+
+      <section class="panel runbook-matrix-panel">
+        <div class="qa-head">
+          <div>
+            <span class="eyebrow">QUICK-REFERENCE DECISION MATRIX</span>
+            <h3>Which Sources to Use for Every Ticket Type</h3>
+          </div>
+          <button class="btn primary" data-view="diagnostics">${icon('terminal')} Practice in Diagnostics CLI</button>
+        </div>
+        <div class="runbook-table-wrap">
+          <table class="runbook-table">
+            <thead>
+              <tr>
+                <th>Ticket Type</th>
+                <th>Best Sources to Check</th>
+                <th>Decisive Clue</th>
+                <th>Fault Domain</th>
+                <th>Runbook Fix</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${DIAGNOSTIC_RUNBOOK.matrix.map(row => `<tr>
+                <td><strong>${escape(row.ticket)}</strong></td>
+                <td><div class="pill-pair">${row.check.map(c => `<span class="src-pill">${escape(c)}</span>`).join('')}</div></td>
+                <td>${escape(row.clue)}</td>
+                <td><span class="domain-pill">${escape(row.domain)}</span></td>
+                <td>${escape(row.action)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>` : ''}
 
     ${tab === 'architecture' ? `<div class="academy-body arch-grid">
       <section class="panel arch-stack-panel">

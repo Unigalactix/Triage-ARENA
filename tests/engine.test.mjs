@@ -415,4 +415,6 @@ test('superpod turnup CLI commands, DCIM lookups, and JD-aligned lessons/quizzes
   const videoReply = askAssistant(game, item.id, 'overview', 'Recommend videos on OSI and subnetting');
   assert.equal(videoReply.actions[0].material.tab, 'study');
   assert.equal(videoReply.actions[0].material.studyTrack, 'net-foundations');
+  const rbReply = askAssistant(game, item.id, 'diagnostics', 'Why do we use only these 4 diagnostic logs?');
+  assert.equal(rbReply.actions[0].material.tab, 'runbook');
 });

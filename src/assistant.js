@@ -43,6 +43,17 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
+  // 1b1. Why only these 4 diagnostic logs / Triage Runbook guide!
+  if (/why.*4|four.*log|which.*source|which.*ticket|runbook|guide ?book|4 pillars|service logs.*kernel|bmc.*optics/.test(lower)) {
+    return {
+      answer: 'We use **4 orthogonal diagnostic sources** so every outage can be split cleanly across boundaries: **1. Service logs (`journalctl`)** = software/config/daemons, **2. Kernel (`dmesg` MCE/EDAC/PCIe)** = OS-to-silicon faults, **3. BMC SEL (`ipmitool`/Redfish)** = independent out-of-band power & hardware truth, and **4. Link telemetry (`DOM/CRC`)** = physical fiber optics. Correlating any **2 independent sources** proves the root cause!',
+      actions: [
+        { label: 'Open 4-Pillar Triage Runbook', material: { tab: 'runbook' } },
+        { label: 'Practice in Diagnostics CLI', view: 'diagnostics' },
+      ],
+    };
+  }
+
   // 1b2. Video guidance, interview prep, cheat sheets & networking/Linux/K8s fundamentals!
   if (/video|youtube|watch|study|cheat sheet|interview|osi|subnet|cidr|arp|tcp|mtu|cloud-init|crashloop|oomkilled|imagepull|giaddr|df -h|disk full/.test(lower)) {
     const track =
@@ -190,7 +201,7 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
       answer: item.evidence.length >= 2
         ? `You already collected ${item.evidence.length} logs for **${item.id}** (${item.evidence.join(', ')}). Next, commit to a fault domain (**Code**, **Configuration**, or **Physical hardware**) in Diagnostics!`
         : `For **${item.id}** (${info.title}), you have ${item.evidence.length}/2 required logs. Try running: ${remaining.slice(0, 2).join(' and ')} in the Diagnostics CLI.`,
-      actions: [{ label: 'Open Diagnostics CLI', view: 'diagnostics' }],
+      actions: [{ label: 'Open Diagnostics CLI', view: 'diagnostics' }, { label: 'Open 4-Pillar Triage Runbook', material: { tab: 'runbook' } }],
     };
   }
 

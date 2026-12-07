@@ -273,6 +273,9 @@ test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift)
   await expect(page.locator('.ticket-brief')).toContainText('RB-OPT-104');
   await page.screenshot({ path: 'test-results/realtime-ticket-hud.png', fullPage: true });
   await page.getByRole('button', { name: /Field guide/ }).click();
+  await expect(page.locator('.pillar-card')).toHaveCount(4);
+  await expect(page.locator('.runbook-table tbody tr')).toHaveCount(10);
+  await page.screenshot({ path: 'test-results/triage-runbook.png', fullPage: true });
   await page.getByRole('tab', { name: /Guidance & Study/ }).click();
   await expect(page.locator('.video-link-row')).toHaveCount(33);
   await page.locator('#study-search').fill('Redfish');

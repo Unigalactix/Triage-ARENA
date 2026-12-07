@@ -35,7 +35,7 @@ let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: ''
 let rackUi = { doorOpen: true, anim: 'idle', stepType: '' };
 let techTimers = [];
 let keys = new Set();
-let academyState = { tab: 'architecture', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+let academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
 let onboarding = { active: false, step: 0 };
 let shadowState = { levelId: 'level1', stepIndex: 0, playing: false, feedback: {} };
 let shadowTimer = null;
@@ -430,6 +430,7 @@ function diagnostics() {
         ${['help', 'netbox', 'kubectl get pods', 'redfish', 'tsh ssh', 'hint', 'explain crr'].map(cmd => `<button type="button" class="cli-chip" data-cli-chip="${cmd}">${cmd}</button>`).join('')}
       </div>
       <div class="terminal-controls">${[['journal', 'Service logs', 'systemctl / journalctl'], ['kernel', 'Kernel & memory', 'MCE / EDAC / PCIe'], ['bmc', 'BMC event log', 'IPMI / SEL'], ['optics', 'Link telemetry', 'DOM / CRC counters']].map(([key, title, sub]) => `<button class="${item?.evidence.includes(key) ? 'collected' : ''}" data-action="inspect" data-value="${key}"><span>${item?.evidence.includes(key) ? icon('check') : icon('terminal')} ${title}</span><small>${sub} <b>${item?.evidence.includes(key) ? 'collected' : '1 energy'}</b></small></button>`).join('')}</div>
+      <div class="terminal-runbook-bar"><span>Not sure which of these 4 sources to check?</span><button type="button" class="text-btn" data-material='{"tab":"runbook"}'>Open 4-Pillar Triage Runbook →</button></div>
     </section>
 
     <section class="panel tool-panel hypothesis-panel">
@@ -809,7 +810,7 @@ document.addEventListener('click', event => {
   if (action === 'reset-confirm') {
     try { localStorage.removeItem(STORAGE); } catch (error) { toast('Cannot clear storage: ' + error.message, true); return; }
     game = newGame(); selected = 'INC-1001'; bootError = ''; saveError = ''; view = 'overview'; cliHistory = [];
-    academyState = { tab: 'architecture', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+    academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
     $('#modal').close(); save(); render(); toast('A fresh career. Same steady hands.');
     return;
   }
