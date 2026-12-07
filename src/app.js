@@ -10,7 +10,12 @@ const STORAGE = 'triage-arena.career.v1';
 const $ = selector => document.querySelector(selector);
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const money = amount => '$' + amount.toLocaleString('en-US');
-const time = tick => `${String(9 + Math.floor(tick / 60)).padStart(2, '0')}:${String(tick % 60).padStart(2, '0')}`;
+const time = tick => {
+  const hour24 = 9 + Math.floor(tick / 60);
+  const hour12 = hour24 > 12 ? hour24 - 12 : hour24;
+  const suffix = hour24 >= 12 ? 'PM' : 'AM';
+  return `${hour12}:${String(tick % 60).padStart(2, '0')} ${suffix}`;
+};
 
 let game = newGame();
 let view = 'overview';
@@ -218,7 +223,7 @@ function render() {
         </div>
 
         <div class="hud-right">
-          <div class="shift-clock">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>/ 13:00</span></div>
+          <div class="shift-clock" title="4-hour on-call shift: 9:00 AM to 1:00 PM (240 simulated minutes; 1 real sec = 1 sim min)">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>– 1:00 PM</span><small data-shift-left>${SHIFT_LENGTH - game.tick}m left</small></div>
           ${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn')}`}
           <button class="beginner-toggle ${beginnerMode ? 'on' : ''}" data-action="toggle-beginner" aria-pressed="${beginnerMode}" title="Toggle plain-English translations and everyday analogies for beginners">${icon('book')} <span>${beginnerMode ? 'Plain English: ON' : 'Plain English: OFF'}</span></button>
           <button class="icon-btn" data-action="sound" aria-label="${isMuted() ? 'Unmute sound effects' : 'Mute sound effects'}" title="${isMuted() ? 'Unmute SFX' : 'Mute SFX'}">${icon(isMuted() ? 'mute' : 'sound')}</button>
@@ -926,6 +931,7 @@ function updateClock() {
   const clock = $('[data-clock]');
   if (!clock) return;
   clock.textContent = time(game.tick);
+  if ($('[data-shift-left]')) $('[data-shift-left]').textContent = `${Math.max(0, SHIFT_LENGTH - game.tick)}m left`;
   const data = { ...metrics(game), avoided: money(game.avoided) };
   document.querySelectorAll('[data-stat]').forEach(element => { element.textContent = data[element.dataset.stat] || (element.dataset.stat === 'mttr' ? '--' : '0'); });
   document.querySelectorAll('[data-sla]').forEach(element => {

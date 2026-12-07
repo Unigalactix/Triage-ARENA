@@ -52,6 +52,7 @@ h1, h2, h3, p { margin: 0; }
 .kpi strong { font-size: 13px; color: #eefaf8; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .shift-clock { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #c7e5ea; font-variant-numeric: tabular-nums; background: #102a37; border: 1px solid #1f4454; border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
 .shift-clock span { font-size: 11px; color: #799eab; }
+.shift-clock small { font-size: 10px; color: #7cf2d6; background: #143c44; border-radius: 5px; padding: 2px 6px; font-weight: 700; }
 .icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid #224758; background: #122e3c; color: #bfe0e6; border-radius: 8px; }
 .icon-btn:hover { background: #1b4254; color: #fff; }
 .hud .btn { min-height: 34px; padding: 6px 12px; font-size: 12px; }
