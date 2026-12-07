@@ -35,6 +35,36 @@ export function nearestInteractable(game, player) {
   return best;
 }
 
+function humanAvatarSvg(id, x, y, role, stateClass, label, bubble = '') {
+  const isTech = role === 'tech';
+  const jacket = isTech ? '#f59e0b' : '#12b89a';
+  const accent = isTech ? '#fde68a' : '#99f6e4';
+  const badgeBg = isTech ? '#3a270d' : '#0b2430';
+  const badgeStroke = isTech ? '#f5ad58' : '#2ee2c0';
+  const badgeText = isTech ? '#ffe2a8' : '#aef7e8';
+  return `<g id="${id}" class="human-avatar ${stateClass}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+    <ellipse cy="13" rx="14" ry="5.5" fill="#04131d" opacity=".78"/>
+    <circle cy="10" r="16" fill="none" stroke="${badgeStroke}" stroke-width="1.2" opacity="${stateClass ? '.8' : '.35'}"/>
+    <g class="human-body">
+      <g class="leg-l"><path d="M-3.5 1 L-4.5 11" stroke="#2c4959" stroke-width="4" stroke-linecap="round"/><ellipse cx="-4.5" cy="12" rx="2.8" ry="1.6" fill="#102029"/></g>
+      <g class="leg-r"><path d="M3.5 1 L4.5 11" stroke="#3c6073" stroke-width="4" stroke-linecap="round"/><ellipse cx="4.5" cy="12" rx="2.8" ry="1.6" fill="#102029"/></g>
+      <rect x="-7" y="-12" width="14" height="14" rx="4.5" fill="${jacket}" stroke="#0a1f2b" stroke-width=".8"/>
+      <path d="M-5 -10 v10 M5 -10 v10" stroke="${accent}" stroke-width="1.6" opacity=".85"/>
+      <g class="arm-l"><path d="M-7 -9 L-11 -1" stroke="${jacket}" stroke-width="3.2" stroke-linecap="round"/><circle cx="-11" cy="0" r="2" fill="#f1d5b0"/></g>
+      <g class="arm-r"><path d="M7 -9 L11 -1" stroke="${jacket}" stroke-width="3.2" stroke-linecap="round"/><circle cx="11" cy="0" r="2" fill="#f1d5b0"/>${isTech ? '<path d="M11 0 L15 -4" stroke="#93e7ff" stroke-width="1.8" stroke-linecap="round"/>' : ''}</g>
+      <circle cy="-19" r="6" fill="#f1d5b0"/>
+      <circle cx="-2" cy="-19.5" r=".8" fill="#172c38"/><circle cx="2" cy="-19.5" r=".8" fill="#172c38"/>
+      ${isTech
+        ? '<path d="M-7.5 -21 Q0 -30 7.5 -21 Z" fill="#f59e0b" stroke="#784208" stroke-width=".9"/><rect x="-8.5" y="-21.5" width="17" height="2" rx="1" fill="#fbbf24"/>'
+        : '<path d="M-6.5 -21 Q0 -29 6.5 -21 Q3 -23 -6.5 -21 Z" fill="#1b3a4b"/>'}
+      ${stateClass === 'fixing' ? '<g class="fix-sparks"><circle cx="15" cy="-6" r="2" fill="#7cf7dc"/><circle cx="19" cy="-2" r="1.4" fill="#fde047"/><circle cx="14" cy="2" r="1.6" fill="#38bdf8"/></g>' : ''}
+    </g>
+    <rect x="-24" y="-42" width="48" height="14" rx="4" fill="${badgeBg}" stroke="${badgeStroke}" stroke-width=".9"/>
+    <text y="-32" text-anchor="middle" fill="${badgeText}" font-size="7.5" font-weight="700" font-family="Consolas,monospace">${label}</text>
+    ${bubble ? `<g transform="translate(0 -58)"><rect x="-88" y="-12" width="176" height="20" rx="10" fill="#2c1f0c" stroke="#f5ad58"/><text y="2" text-anchor="middle" fill="#ffdf9e" font-size="8.5" font-weight="700">${escape(bubble)}</text></g>` : ''}
+  </g>`;
+}
+
 export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tech = null) {
   const level = RANKS.indexOf(rankFor(game.xp));
   const columns = 4 + level * 2;
@@ -82,19 +112,11 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tec
   const px = player ? player.x : 405;
   const py = player ? player.y : 272;
   const near = interactiveFloor && player ? nearestInteractable(game, player) : null;
+  const techState = tech?.anim || '';
   const techMarkup = tech ? `
     ${tech.active ? `<line id="tech-route" x1="${tech.x.toFixed(1)}" y1="${tech.y.toFixed(1)}" x2="${tech.tx.toFixed(1)}" y2="${tech.ty.toFixed(1)}" stroke="#f5ad58" stroke-width="2.2" stroke-dasharray="5 5" class="flow-line"/>` : ''}
-    <g id="tech-avatar" transform="translate(${tech.x.toFixed(1)} ${tech.y.toFixed(1)})">
-      <ellipse cy="11" rx="13" ry="5.5" fill="#04131d" opacity=".8"/>
-      <circle cy="9" r="15" fill="none" stroke="#f5ad58" stroke-width="1.3" opacity="${tech.active ? '.85' : '.35'}"/>
-      <path d="M-5 0v9m9-8v10" stroke="#7899a8" stroke-width="4" stroke-linecap="round"/>
-      <path d="M-7-11 6-9 8 3-8-1Z" fill="#f59e0b"/>
-      <circle cy="-18" r="6" fill="#f1d5b0"/>
-      <path d="M-7-20q7-9 14 0Z" fill="#f5ad58" stroke="#7a4c08" stroke-width=".7"/>
-      <rect x="-24" y="-40" width="48" height="14" rx="4" fill="#3a270d" stroke="#f5ad58" stroke-width=".9"/>
-      <text y="-30" text-anchor="middle" fill="#ffe2a8" font-size="7.5" font-weight="700" font-family="Consolas,monospace">DC TECH</text>
-      ${tech.status ? `<g transform="translate(0 -56)"><rect x="-86" y="-12" width="172" height="20" rx="10" fill="#2c1f0c" stroke="#f5ad58"/><text y="2" text-anchor="middle" fill="#ffdf9e" font-size="8.5" font-weight="700">${escape(tech.status)}</text></g>` : ''}
-    </g>` : '';
+    ${humanAvatarSvg('tech-avatar', tech.x, tech.y, 'tech', techState, 'DC TECH', tech.status)}` : '';
+  const playerState = player && Math.hypot(player.tx - player.x, player.ty - player.y) > 3 ? 'walking' : '';
 
   return `<svg class="datacenter-map ${interactiveFloor ? 'walkable-map' : ''}" viewBox="0 0 ${width} ${height}" aria-label="Interactive isometric data center with ${positions.length} server racks" role="img">
     <defs>
@@ -107,71 +129,117 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tec
     ${racks}
     ${stationsMarkup}
     ${techMarkup}
-    ${player ? `<g id="player-avatar" transform="translate(${px} ${py})">
-      <ellipse cy="11" rx="14" ry="6" fill="#04131d" opacity=".8"/>
-      <circle cy="9" r="16" fill="none" stroke="#2ee2c0" stroke-width="1.2" opacity=".45"/>
-      <path d="M-5 0v9m9-8v10" stroke="#96d6ce" stroke-width="4.2" stroke-linecap="round"/>
-      <path d="M-7-11 6-9 8 3-8-1Z" fill="#16c7a8"/>
-      <circle cy="-18" r="6.5" fill="#f1d5b0"/>
-      <path d="M-6.5-20q6.5-10 13 2" fill="#143242"/>
-      <rect x="-18" y="-39" width="36" height="14" rx="4" fill="#0b2430" stroke="#2ee2c0" stroke-width=".8"/>
-      <text y="-29" text-anchor="middle" fill="#aef7e8" font-size="7.5" font-weight="700" font-family="Consolas,monospace">YOU</text>
-    </g>` : ''}
+    ${player ? humanAvatarSvg('player-avatar', px, py, 'sre', playerState, 'YOU') : ''}
     <text x="198" y="346" fill="#5295a6" font-size="9.5" font-weight="700" letter-spacing="3" transform="rotate(25 198 346)">COLD AISLE</text>
     <text x="${width - 255}" y="${height - 115}" fill="#c47e5c" font-size="9.5" font-weight="700" letter-spacing="3" transform="rotate(-25 ${width - 255} ${height - 115})">HOT AISLE</text>
     ${near ? `<g class="interact-prompt" transform="translate(${px} ${py - 56})"><rect x="-78" y="-13" width="156" height="22" rx="11" fill="#079c83" stroke="#9cf5e3"/><text y="2" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700">[E] Inspect ${escape(near.label)}</text></g>` : ''}
   </svg>`;
 }
 
-export function rackCutawayMarkup(item, selectedComponent) {
+export function rackCutawayMarkup(item, selectedComponent, rackState = {}) {
   const info = item ? caseFor(item) : null;
   const faultComp = info?.component;
   const activeFault = item && !item.repaired && !finished(item);
+  const doorOpen = rackState.doorOpen !== false;
+  const anim = rackState.anim || 'idle';
+  const stepType = rackState.stepType || '';
   const compStatus = key => {
     if (key === 'psuA') return item?.feedA ? 'ok' : 'fault';
     if (key === 'psuB') return item?.feedB ? 'ok' : 'fault';
     return activeFault && faultComp === key ? 'fault' : 'ok';
   };
-  const moduleCls = key => `rack-mod ${selectedComponent === key ? 'active' : ''} ${compStatus(key)}`;
+  const isFixingComp = key => anim === 'fixing' && selectedComponent === key;
+  const moduleCls = key => `rack-mod ${selectedComponent === key ? 'active' : ''} ${compStatus(key)} ${isFixingComp(key) ? `anim-${stepType || 'clean'}` : ''}`;
+  const techY = ({ optic: 46, ram: 92, pcie: 92, mainboard: 132, power: 175 })[selectedComponent] || 92;
 
   return `<div class="cutaway-wrap">
-    <div class="cutaway-head"><span>12U CHASSIS CUTAWAY · RACK ${escape(info?.rack || 'A-01')}</span><small>Click a module to target CRR maintenance</small></div>
-    <svg class="rack-cutaway" viewBox="0 0 360 220" role="img" aria-label="Interactive server rack cutaway with clickable optics, RAM, PCIe, motherboard, and power modules">
-      <rect x="8" y="8" width="344" height="204" rx="10" fill="#0b1f2b" stroke="#284c5c" stroke-width="2"/>
-      <g class="${moduleCls('optic')}" role="button" tabindex="0" data-pick-comp="optic">
-        <rect x="22" y="20" width="316" height="34" rx="6" fill="#133344" stroke="#3c7388"/>
-        <circle cx="38" cy="37" r="4.5" fill="${compStatus('optic') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('optic') === 'fault' ? 'blink-light' : ''}"/>
-        <text x="52" y="35" fill="#e6f5f4" font-size="10.5" font-weight="700">1U · TOP-OF-RACK SWITCH &amp; LC OPTICS</text>
-        <text x="52" y="47" fill="#82b0bd" font-size="8.5">eth1/17 DOM Telemetry · $300 swap</text>
-      </g>
-      <g class="${moduleCls('ram')}" role="button" tabindex="0" data-pick-comp="ram">
-        <rect x="22" y="62" width="154" height="46" rx="6" fill="#133344" stroke="#3c7388"/>
-        <circle cx="38" cy="80" r="4.5" fill="${compStatus('ram') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('ram') === 'fault' ? 'blink-light' : ''}"/>
-        <text x="50" y="79" fill="#e6f5f4" font-size="10" font-weight="700">DIMM_B1 ECC RAM</text>
-        <text x="50" y="94" fill="#82b0bd" font-size="8.5">EDAC / MCE · $450 swap</text>
-      </g>
-      <g class="${moduleCls('pcie')}" role="button" tabindex="0" data-pick-comp="pcie">
-        <rect x="184" y="62" width="154" height="46" rx="6" fill="#133344" stroke="#3c7388"/>
-        <circle cx="200" cy="80" r="4.5" fill="${compStatus('pcie') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('pcie') === 'fault' ? 'blink-light' : ''}"/>
-        <text x="212" y="79" fill="#e6f5f4" font-size="10" font-weight="700">PCIe SLOT 4 GPU</text>
-        <text x="212" y="94" fill="#82b0bd" font-size="8.5">PCIe AER · $1,200 swap</text>
-      </g>
-      <g class="${moduleCls('mainboard')}" role="button" tabindex="0" data-pick-comp="mainboard">
-        <rect x="22" y="116" width="316" height="34" rx="6" fill="#133344" stroke="#3c7388"/>
-        <circle cx="38" cy="133" r="4.5" fill="#2ee2c0"/>
-        <text x="52" y="131" fill="#e6f5f4" font-size="10.5" font-weight="700">SYSTEM MAINBOARD &amp; BMC CONTROLLER</text>
-        <text x="52" y="143" fill="#82b0bd" font-size="8.5">Out-of-band IPMI · $2,400 swap (avoid unnecessary swaps!)</text>
-      </g>
-      <g class="rack-psu ${compStatus('psuA')}">
-        <rect x="22" y="158" width="154" height="40" rx="6" fill="${compStatus('psuA') === 'fault' ? '#3f2818' : '#103630'}" stroke="${compStatus('psuA') === 'fault' ? '#f5ad58' : '#2ea889'}"/>
-        <text x="36" y="176" fill="#e6f5f4" font-size="10" font-weight="700">PSU FEED A</text>
-        <text x="36" y="190" fill="${compStatus('psuA') === 'fault' ? '#ffd08f' : '#7ae8cd'}" font-size="8.5">${item?.feedA ? 'AC ONLINE · NOMINAL' : 'AC LOST · BREAKER TRIP'}</text>
-      </g>
-      <g class="rack-psu ${compStatus('psuB')}">
-        <rect x="184" y="158" width="154" height="40" rx="6" fill="#103630" stroke="#2ea889"/>
-        <text x="198" y="176" fill="#e6f5f4" font-size="10" font-weight="700">PSU FEED B</text>
-        <text x="198" y="190" fill="#7ae8cd" font-size="8.5">${item?.feedB ? 'AC ONLINE · REDUNDANT' : 'OFFLINE'}</text>
-      </g>
-    </svg>
+    <div class="cutaway-head">
+      <span>12U CABINET INSPECTION · RACK ${escape(info?.rack || 'A-01')} ${doorOpen ? '· DOOR OPEN' : '· DOOR CLOSED'}</span>
+      <div class="cutaway-controls">
+        <small>${anim === 'fixing' ? `DC Tech actively performing ${escape(stepType.toUpperCase())}...` : 'Click a hardware bay to target CRR'}</small>
+        <button class="door-btn" data-action="toggle-rack-door">${doorOpen ? 'Close Rack Door' : 'Open Rack Door'}</button>
+      </div>
+    </div>
+    <div class="cabinet-stage ${doorOpen ? 'door-open' : 'door-closed'}">
+      <div class="cabinet-chassis">
+        <svg class="rack-cutaway" viewBox="0 0 360 220" role="img" aria-label="Interactive server rack cutaway with opening door and clickable optics, RAM, PCIe, motherboard, and power modules">
+          <rect x="8" y="8" width="344" height="204" rx="10" fill="#081822" stroke="#284c5c" stroke-width="2"/>
+          <g class="${moduleCls('optic')}" role="button" tabindex="0" data-pick-comp="optic">
+            <rect x="22" y="20" width="316" height="34" rx="6" fill="#133344" stroke="#3c7388"/>
+            <circle cx="38" cy="37" r="4.5" fill="${compStatus('optic') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('optic') === 'fault' ? 'blink-light' : ''}"/>
+            <text x="52" y="35" fill="#e6f5f4" font-size="10.5" font-weight="700">1U · TOP-OF-RACK SWITCH &amp; LC OPTICS</text>
+            <text x="52" y="47" fill="#82b0bd" font-size="8.5">eth1/17 DOM Telemetry · $300 swap</text>
+          </g>
+          <g class="${moduleCls('ram')}" role="button" tabindex="0" data-pick-comp="ram">
+            <rect x="22" y="62" width="154" height="46" rx="6" fill="#133344" stroke="#3c7388"/>
+            <circle cx="38" cy="80" r="4.5" fill="${compStatus('ram') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('ram') === 'fault' ? 'blink-light' : ''}"/>
+            <text x="50" y="79" fill="#e6f5f4" font-size="10" font-weight="700">DIMM_B1 ECC RAM</text>
+            <text x="50" y="94" fill="#82b0bd" font-size="8.5">EDAC / MCE · $450 swap</text>
+          </g>
+          <g class="${moduleCls('pcie')}" role="button" tabindex="0" data-pick-comp="pcie">
+            <rect x="184" y="62" width="154" height="46" rx="6" fill="#133344" stroke="#3c7388"/>
+            <circle cx="200" cy="80" r="4.5" fill="${compStatus('pcie') === 'fault' ? '#ff9f43' : '#2ee2c0'}" class="${compStatus('pcie') === 'fault' ? 'blink-light' : ''}"/>
+            <text x="212" y="79" fill="#e6f5f4" font-size="10" font-weight="700">PCIe SLOT 4 GPU</text>
+            <text x="212" y="94" fill="#82b0bd" font-size="8.5">PCIe AER · $1,200 swap</text>
+          </g>
+          <g class="${moduleCls('mainboard')}" role="button" tabindex="0" data-pick-comp="mainboard">
+            <rect x="22" y="116" width="316" height="34" rx="6" fill="#133344" stroke="#3c7388"/>
+            <circle cx="38" cy="133" r="4.5" fill="#2ee2c0"/>
+            <text x="52" y="131" fill="#e6f5f4" font-size="10.5" font-weight="700">SYSTEM MAINBOARD &amp; BMC CONTROLLER</text>
+            <text x="52" y="143" fill="#82b0bd" font-size="8.5">Out-of-band IPMI · $2,400 swap</text>
+          </g>
+          <g class="rack-psu ${compStatus('psuA')} ${anim === 'fixing' && stepType === 'power' ? 'anim-clean' : ''}">
+            <rect x="22" y="158" width="154" height="40" rx="6" fill="${compStatus('psuA') === 'fault' ? '#3f2818' : '#103630'}" stroke="${compStatus('psuA') === 'fault' ? '#f5ad58' : '#2ea889'}"/>
+            <text x="36" y="176" fill="#e6f5f4" font-size="10" font-weight="700">PSU FEED A</text>
+            <text x="36" y="190" fill="${compStatus('psuA') === 'fault' ? '#ffd08f' : '#7ae8cd'}" font-size="8.5">${item?.feedA ? 'AC ONLINE · NOMINAL' : 'AC LOST · BREAKER TRIP'}</text>
+          </g>
+          <g class="rack-psu ${compStatus('psuB')}">
+            <rect x="184" y="158" width="154" height="40" rx="6" fill="#103630" stroke="#2ea889"/>
+            <text x="198" y="176" fill="#e6f5f4" font-size="10" font-weight="700">PSU FEED B</text>
+            <text x="198" y="190" fill="#7ae8cd" font-size="8.5">${item?.feedB ? 'AC ONLINE · REDUNDANT' : 'OFFLINE'}</text>
+          </g>
+          ${anim === 'fixing' ? `<g class="repair-fx" transform="translate(295 ${techY})"><circle r="12" fill="#2ee2c0" opacity=".25"/><path d="M-8 0 L8 0 M0 -8 L0 8" stroke="#7cf7dc" stroke-width="2.5" stroke-linecap="round"/></g>` : ''}
+        </svg>
+        <div class="rack-door" aria-hidden="true">
+          <div class="door-mesh"></div>
+          <div class="door-label">RACK ${escape(info?.rack || 'A-01')} · LOCKABLE MESH DOOR</div>
+          <div class="door-handle"></div>
+        </div>
+      </div>
+
+      <div class="closeup-tech ${anim}">
+        <svg viewBox="0 0 130 220" role="img" aria-label="On-site Data Center Technician inspecting and repairing the open server rack">
+          <ellipse cx="68" cy="204" rx="34" ry="8" fill="#04111a" opacity=".75"/>
+          <path d="M8 145 Q28 158 46 134" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3 2"/>
+          <text x="20" y="162" fill="#7dd3fc" font-size="7" font-weight="700">ESD STRAP</text>
+          <g class="closeup-person">
+            <g class="cu-leg-l"><rect x="49" y="142" width="14" height="54" rx="6" fill="#284354"/><rect x="44" y="190" width="21" height="10" rx="4" fill="#111f29"/></g>
+            <g class="cu-leg-r"><rect x="69" y="142" width="14" height="54" rx="6" fill="#35586d"/><rect x="67" y="190" width="21" height="10" rx="4" fill="#111f29"/></g>
+            <rect x="42" y="76" width="48" height="70" rx="14" fill="#1e3a4c"/>
+            <path d="M44 78 L88 78 L90 138 L42 138 Z" fill="#f59e0b" opacity=".95"/>
+            <rect x="44" y="96" width="44" height="7" fill="#fef08a" opacity=".88"/>
+            <rect x="44" y="118" width="44" height="7" fill="#fef08a" opacity=".88"/>
+            <g class="cu-arm-work" style="transform-origin: 48px 90px;">
+              <path d="M48 90 L14 ${Math.max(58, Math.min(148, techY))}" stroke="#f59e0b" stroke-width="11" stroke-linecap="round"/>
+              <circle cx="13" cy="${Math.max(58, Math.min(148, techY))}" r="6.5" fill="#f1d5b0"/>
+              <path d="M10 ${Math.max(58, Math.min(148, techY))} L2 ${Math.max(54, Math.min(144, techY - 4))}" stroke="#7cf7dc" stroke-width="3.5" stroke-linecap="round"/>
+            </g>
+            <g class="cu-arm-hold" style="transform-origin: 84px 92px;">
+              <path d="M84 92 L98 124" stroke="#d97706" stroke-width="10" stroke-linecap="round"/>
+              <circle cx="99" cy="126" r="6" fill="#f1d5b0"/>
+              <rect x="86" y="114" width="22" height="28" rx="3" fill="#0d2635" stroke="#38bdf8" stroke-width="1.4"/>
+            </g>
+            <circle cx="66" cy="50" r="19" fill="#f1d5b0"/>
+            <circle cx="59" cy="49" r="2.2" fill="#152b38"/><circle cx="71" cy="49" r="2.2" fill="#152b38"/>
+            <path d="M58 58 Q65 63 72 58" fill="none" stroke="#8b5a3c" stroke-width="2" stroke-linecap="round"/>
+            <path d="M44 44 Q66 16 88 44 Z" fill="#f59e0b" stroke="#92400e" stroke-width="1.5"/>
+            <rect x="40" y="42" width="52" height="5" rx="2.5" fill="#fbbf24"/>
+          </g>
+        </svg>
+        <div class="closeup-caption">
+          <strong>${anim === 'walking' ? 'Walking to rack...' : anim === 'opening' ? 'Unlocking & opening door...' : anim === 'fixing' ? `Fixing: ${escape(stepType.toUpperCase())}` : anim === 'done' ? 'Verified & Fixed ✓' : 'Tech Ready (ESD Grounded)'}</strong>
+        </div>
+      </div>
+    </div>
   </div>`;
 }

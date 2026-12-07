@@ -24,8 +24,9 @@ let drawerOpen = true;
 let beginnerMode = true;
 let cliHistory = [];
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
-let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay' };
-let techResetTimer = null;
+let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay', anim: 'idle' };
+let rackUi = { doorOpen: true, anim: 'idle', stepType: '' };
+let techTimers = [];
 let keys = new Set();
 let academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
 let onboarding = { active: false, step: 0 };
@@ -441,7 +442,7 @@ function hall() {
         </div>
         <div class="map-scene full-map">${floorMapMarkup(game, item, null, false, tech)}</div>
       </section>
-      <section class="panel cutaway-panel">${rackCutawayMarkup(item, component)}</section>
+      <section class="panel cutaway-panel">${rackCutawayMarkup(item, component, rackUi)}</section>
     </div>
 
     <section class="panel tool-panel maintenance-panel">
@@ -547,25 +548,46 @@ function selectIncident(id, route = true) {
   else render();
 }
 
-function dispatchTechnician(rackId, taskLabel, succeeded) {
+function dispatchTechnician(rackId, taskLabel, stepType, succeeded) {
   const pos = rackPositions(game).find(r => r.id === rackId);
   if (!pos) return;
-  clearTimeout(techResetTimer);
+  techTimers.forEach(clearTimeout);
+  techTimers = [];
   tech.active = true;
   tech.rack = rackId;
   tech.task = taskLabel;
   tech.tx = pos.x - 16;
   tech.ty = pos.y + 18;
+  tech.anim = 'walking';
   tech.status = `Walking to ${rackId}...`;
-  tech.phase = `Dispatched -> Walking to Rack ${rackId} (${taskLabel})`;
+  tech.phase = `1. Dispatched -> Walking to Rack ${rackId} (${taskLabel})`;
+  rackUi = { doorOpen: false, anim: 'walking', stepType };
   playSfx('step');
-  techResetTimer = setTimeout(() => {
+  techTimers.push(setTimeout(() => {
+    rackUi.doorOpen = true;
+    rackUi.anim = 'opening';
+    tech.status = `Opening ${rackId} door...`;
+    tech.phase = `2. Arrived at Rack ${rackId} -> Unlocking & opening cabinet door`;
+    playSfx('click');
+    render();
+  }, 450));
+  techTimers.push(setTimeout(() => {
     tech.x = tech.tx;
     tech.y = tech.ty;
-    tech.status = succeeded ? `${rackId}: ${taskLabel} ✓` : `${rackId}: Check needed`;
-    tech.phase = succeeded ? `Completed at Rack ${rackId}: ${taskLabel} (Reported back to SRE)` : `Inspected Rack ${rackId}: ${taskLabel} — review debrief`;
+    tech.anim = 'fixing';
+    rackUi.anim = 'fixing';
+    tech.status = `Fixing ${rackId}: ${taskLabel}...`;
+    tech.phase = `3. ESD Grounded -> Executing ${taskLabel} on Rack ${rackId}`;
+    playSfx('click');
     render();
-  }, 1100);
+  }, 950));
+  techTimers.push(setTimeout(() => {
+    tech.anim = '';
+    rackUi.anim = succeeded ? 'done' : 'idle';
+    tech.status = succeeded ? `${rackId}: ${taskLabel} ✓` : `${rackId}: Review debrief`;
+    tech.phase = succeeded ? `4. Completed at Rack ${rackId}: ${taskLabel} (Reported back to SRE)` : `Inspected Rack ${rackId}: ${taskLabel} — review debrief`;
+    render();
+  }, 2400));
 }
 
 function handleAssistantQuestion(question) {
@@ -610,8 +632,14 @@ document.addEventListener('click', event => {
   const rack = event.target.closest('[data-rack]');
   if (rack) {
     const item = game.incidents.find(entry => caseFor(entry).rack === rack.dataset.rack && !finished(entry));
-    if (item) { playSfx('click'); selected = item.id; component = caseFor(item).component || 'optic'; navigate('hall'); }
-    else toast(`Rack ${rack.dataset.rack}: no active alerts. Healthy infrastructure is a good thing.`);
+    if (item) {
+      playSfx('click');
+      selected = item.id;
+      component = caseFor(item).component || 'optic';
+      rackUi = { doorOpen: false, anim: 'opening', stepType: '' };
+      navigate('hall');
+      setTimeout(() => { rackUi.doorOpen = true; rackUi.anim = 'idle'; render(); }, 180);
+    } else toast(`Rack ${rack.dataset.rack}: no active alerts. Healthy infrastructure is a good thing.`);
     return;
   }
   const academyTab = event.target.closest('[data-academy-tab]');
@@ -733,12 +761,18 @@ document.addEventListener('click', event => {
     if (view === 'board' && result.output) toast(result.output);
     return;
   }
+  if (action === 'toggle-rack-door') {
+    rackUi.doorOpen = !rackUi.doorOpen;
+    playSfx('click');
+    render();
+    return;
+  }
   if (action === 'hardware') {
     const comp = $('#component').value;
     const targetItem = selectedItem();
     const res = command(game, targetItem?.id, action, { step: value, component: comp });
     if (targetItem && targetItem.diagnosis) {
-      dispatchTechnician(caseFor(targetItem).rack, `${value.toUpperCase()} ${comp.toUpperCase()}`, res.ok);
+      dispatchTechnician(caseFor(targetItem).rack, `${value.toUpperCase()} ${comp.toUpperCase()}`, value, res.ok);
     }
     syncOnboardingProgress();
     feedback(res);
@@ -748,7 +782,7 @@ document.addEventListener('click', event => {
     const targetItem = selectedItem();
     const res = command(game, targetItem?.id, action, value);
     if (targetItem && targetItem.diagnosis && value === 'restore-a') {
-      dispatchTechnician(caseFor(targetItem).rack, 'Restore PSU Feed A', res.ok);
+      dispatchTechnician(caseFor(targetItem).rack, 'Restore PSU Feed A', 'power', res.ok);
     }
     syncOnboardingProgress();
     feedback(res);
@@ -859,11 +893,13 @@ function movementLoop() {
       player.x = Math.max(70, Math.min(780, player.x + dx));
       player.y = Math.max(90, Math.min(410, player.y + dy));
       player.tx = player.x; player.ty = player.y;
-      syncAvatar();
+      syncAvatar(true);
     } else if (Math.hypot(player.tx - player.x, player.ty - player.y) > 2) {
       player.x += (player.tx - player.x) * 0.14;
       player.y += (player.ty - player.y) * 0.14;
-      syncAvatar();
+      syncAvatar(true);
+    } else {
+      syncAvatar(false);
     }
   }
   if (tech.active && Math.hypot(tech.tx - tech.x, tech.ty - tech.y) > 2) {
@@ -877,9 +913,12 @@ function movementLoop() {
   requestAnimationFrame(movementLoop);
 }
 
-function syncAvatar() {
+function syncAvatar(moving = false) {
   const avatar = $('#player-avatar');
-  if (avatar) avatar.setAttribute('transform', `translate(${player.x.toFixed(1)} ${player.y.toFixed(1)})`);
+  if (avatar) {
+    avatar.setAttribute('transform', `translate(${player.x.toFixed(1)} ${player.y.toFixed(1)})`);
+    avatar.classList.toggle('walking', moving);
+  }
 }
 requestAnimationFrame(movementLoop);
 

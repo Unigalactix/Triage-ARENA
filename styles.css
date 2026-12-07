@@ -344,9 +344,50 @@ select { border: 1px solid #cfdbe2; border-radius: 8px; background: #fff; paddin
 .tech-dispatch-bar small { margin-left: auto; color: #8cb6c4; font-size: 11px; }
 .tech-dispatch-bar.active small { color: #f5ce8a; }
 .cutaway-panel { background: #0b2230; border-color: #1a3e50; color: #e6f5f4; padding: 14px 16px; }
-.cutaway-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 11px; font-weight: 700; color: #8cd8c8; letter-spacing: .6px; flex-wrap: wrap; gap: 6px; }
+.cutaway-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 11px; font-weight: 700; color: #8cd8c8; letter-spacing: .6px; flex-wrap: wrap; gap: 8px; }
+.cutaway-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cutaway-head small { color: #89aebc; font-weight: 500; }
-.rack-cutaway { width: 100%; max-height: 220px; display: block; }
+.door-btn { border: 1px solid #357085; background: #13384a; color: #b7f5e8; border-radius: 7px; padding: 4px 10px; font-size: 11px; font-weight: 650; }
+.door-btn:hover { background: #1d5066; color: #fff; }
+.cabinet-stage { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; align-items: center; }
+.cabinet-chassis { position: relative; perspective: 900px; overflow: hidden; border-radius: 10px; }
+.rack-cutaway { width: 100%; max-height: 230px; display: block; }
+.rack-door { position: absolute; inset: 4px; border-radius: 9px; border: 2px solid #41768c; background: linear-gradient(135deg, rgba(14, 43, 58, .92), rgba(8, 26, 36, .95)); transform-origin: left center; transition: transform .55s cubic-bezier(.22,.8,.36,1), opacity .45s; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.door-mesh { position: absolute; inset: 10px; border-radius: 6px; background-image: radial-gradient(#35687d 1px, transparent 1px); background-size: 7px 7px; opacity: .55; }
+.door-label { position: relative; background: #0c2633; border: 1px solid #46889e; color: #bcecf0; font-family: Consolas, monospace; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 6px; letter-spacing: .8px; }
+.door-handle { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 8px; height: 42px; border-radius: 4px; background: #7dd3fc; box-shadow: 0 0 10px rgba(125,211,252,.5); }
+.cabinet-stage.door-open .rack-door { transform: rotateY(-82deg); opacity: .12; }
+.cabinet-stage.door-closed .rack-door { transform: rotateY(0deg); opacity: .96; }
+.closeup-tech { display: flex; flex-direction: column; align-items: center; background: #081a25; border: 1px solid #1d4354; border-radius: 10px; padding: 6px; }
+.closeup-tech svg { width: 100%; max-height: 195px; display: block; }
+.closeup-caption { margin-top: 4px; text-align: center; font-size: 10.5px; color: #ffe1a3; font-weight: 700; }
+.closeup-tech.idle .closeup-person { animation: breathe 2.8s ease-in-out infinite; }
+.closeup-tech.walking .cu-leg-l { transform-origin: 56px 144px; animation: leg-l .45s ease-in-out infinite; }
+.closeup-tech.walking .cu-leg-r { transform-origin: 76px 144px; animation: leg-r .45s ease-in-out infinite; }
+.closeup-tech.fixing .cu-arm-work { animation: arm-fix .42s ease-in-out infinite; }
+.closeup-tech.fixing .closeup-person { animation: body-bob .42s ease-in-out infinite; }
+.rack-mod.anim-clean rect { animation: clean-glow .5s ease-in-out infinite; }
+.rack-mod.anim-reseat { animation: reseat-slide .55s ease-in-out infinite; }
+.rack-mod.anim-replace rect { animation: clean-glow .45s ease-in-out infinite; stroke: #38bdf8; stroke-width: 2.5; }
+.repair-fx { animation: spin-pulse .7s linear infinite; }
+
+/* HUMAN AVATAR WALKING & FIXING ANIMATIONS */
+.human-avatar.walking .human-body { animation: body-bob .38s ease-in-out infinite; }
+.human-avatar.walking .leg-l { transform-origin: -3.5px 1px; animation: leg-l .38s ease-in-out infinite; }
+.human-avatar.walking .leg-r { transform-origin: 3.5px 1px; animation: leg-r .38s ease-in-out infinite; }
+.human-avatar.walking .arm-l { transform-origin: -7px -9px; animation: leg-r .38s ease-in-out infinite; }
+.human-avatar.walking .arm-r { transform-origin: 7px -9px; animation: leg-l .38s ease-in-out infinite; }
+.human-avatar.fixing .arm-r { transform-origin: 7px -9px; animation: arm-fix .35s ease-in-out infinite; }
+.human-avatar.fixing .fix-sparks { animation: blink .4s infinite; }
+
+@keyframes body-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@keyframes leg-l { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+@keyframes leg-r { 0%,100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
+@keyframes arm-fix { 0%,100% { transform: rotate(-10deg) translateX(0); } 50% { transform: rotate(14deg) translateX(-4px); } }
+@keyframes clean-glow { 0%,100% { stroke: #2ee2c0; fill: #194d5c; } 50% { stroke: #a7fff0; fill: #206875; } }
+@keyframes reseat-slide { 0%,100% { transform: translateX(0); } 50% { transform: translateX(8px); } }
+@keyframes spin-pulse { 0% { opacity: .35; } 50% { opacity: 1; } 100% { opacity: .35; } }
 .rack-mod:hover rect { stroke: #7cf7dc; stroke-width: 2; }
 .rack-mod.active rect { stroke: #2ee2c0; stroke-width: 2.5; fill: #194558; }
 .rack-mod.fault rect { stroke: #f5ad58; }
@@ -552,7 +593,7 @@ dialog h2 { font-size: 22px; letter-spacing: -.5px; }
   .drawer-toggle, .floor-controls-hint, .floor-legend { display: none; }
   .ws-header { padding: 12px 14px; flex-wrap: wrap; }
   .ws-body { padding: 14px; }
-  .primer-grid, .glossary-grid, .lesson-meta-grid, .rating-choices { grid-template-columns: 1fr; }
+  .primer-grid, .glossary-grid, .lesson-meta-grid, .rating-choices, .cabinet-stage { grid-template-columns: 1fr; }
   .game-dock { justify-content: flex-start; padding: 0 10px; }
   .dock-btn kbd { display: none; }
   .dock-btn { padding: 7px 10px; font-size: 11px; }
