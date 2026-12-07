@@ -1,7 +1,7 @@
 import { academyMarkup } from './academy.js';
 import { askAssistant, assistantMarkup } from './assistant.js';
 import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
-import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH } from './engine.js';
+import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH, tickMatrix } from './engine.js';
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup, rackPositions } from './floor.js';
 import { ONBOARDING_STEPS, onboardingBannerMarkup, SHADOW_LEVELS, shadowModeMarkup } from './onboarding.js';
 import { isMuted, playSfx, toggleMute } from './sfx.js';
@@ -27,6 +27,8 @@ let toastTimer;
 let bootError = '';
 let drawerOpen = true;
 let beginnerMode = true;
+let speedMode = 1; // 1 = Real-Time (10 real min = 1 sim hr; 40 min shift), 10 = Fast Drill (4 min shift)
+let realSecCounter = 0;
 let cliHistory = [];
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
 let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay', anim: 'idle' };
@@ -223,8 +225,9 @@ function render() {
         </div>
 
         <div class="hud-right">
-          <div class="shift-clock" title="4-hour on-call shift: 9:00 AM to 1:00 PM (240 simulated minutes; 1 real sec = 1 sim min)">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>– 1:00 PM</span><small data-shift-left>${SHIFT_LENGTH - game.tick}m left</small></div>
-          ${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn')}`}
+          <div class="shift-clock" title="Real-Time Shift: 10 real min = 1 sim hour (40 real min total). Click speed to toggle 10x fast drill.">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>– 1:00 PM</span><small data-shift-left>${Math.ceil((SHIFT_LENGTH - game.tick) * (speedMode === 1 ? 10 : 1) / 60)}m real</small></div>
+          <button class="speed-btn" data-action="toggle-speed" title="Switch between 1x Real-Time (10 min = 1 hr, 40m shift) and 10x Fast Drill">${speedMode === 1 ? '1x · 40m' : '10x · 4m'}</button>
+          ${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn nowrap')}`}
           <button class="beginner-toggle ${beginnerMode ? 'on' : ''}" data-action="toggle-beginner" aria-pressed="${beginnerMode}" title="Toggle plain-English translations and everyday analogies for beginners">${icon('book')} <span>${beginnerMode ? 'Plain English: ON' : 'Plain English: OFF'}</span></button>
           <button class="icon-btn" data-action="sound" aria-label="${isMuted() ? 'Unmute sound effects' : 'Mute sound effects'}" title="${isMuted() ? 'Unmute SFX' : 'Mute SFX'}">${icon(isMuted() ? 'mute' : 'sound')}</button>
           <button class="icon-btn" data-action="fullscreen" aria-label="Toggle fullscreen" title="Toggle Fullscreen (F)">${icon('expand')}</button>
@@ -371,11 +374,18 @@ function incidentContext() {
   const plainSteps = ['1. Claim & Open', '2. Check 2 Clues', '3. Pick Root Cause', '4. Apply Fix', '5. Verify & Close'];
   return `<section class="incident-context panel">
     <div class="context-head">
-      <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
+      <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="jira-tag">${escape(info.jiraKey || item.id)}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
       <span class="energy">${icon('bolt')} ${item.energy}/12 energy</span>
     </div>
     <h2>${escape(info.title)}</h2>
     <p>${escape(info.description)}</p>
+    ${info.symptoms ? `<details class="ticket-brief">
+      <summary><span><b>Ticket Details:</b> Reporter: ${escape(info.reporter)} · Runbook: <code>${escape(info.runbook)}</code></span><span class="brief-expand">View impact &amp; symptoms ▾</span></summary>
+      <div class="ticket-brief-body">
+        <p><strong>Impact:</strong> ${escape(info.impact)}</p>
+        <ul>${info.symptoms.map(s => `<li>${escape(s)}</li>`).join('')}</ul>
+      </div>
+    </details>` : ''}
     ${beginnerMode ? `<div class="beginner-strip">
       <div class="plain-steps" aria-label="Plain-English triage steps">${plainSteps.map((label, idx) => `<span class="${idx < stepNum ? 'done' : idx === stepNum ? 'active' : ''}">${label}</span>`).join('')}</div>
       <p class="analogy-line">${icon('bulb')} <strong>In everyday terms:</strong> ${escape(info.analogy)} <span class="next-nudge">Next: ${escape(getHint(game, item.id))}</span></p>
@@ -612,9 +622,14 @@ function handleAssistantQuestion(question) {
 }
 
 function handleCliCommand(raw) {
-  const res = runCli(game, selectedItem()?.id, raw);
-  cliHistory.push({ cmd: raw, out: res.output || res.message, ok: res.ok });
-  cliHistory = cliHistory.slice(-14);
+  const item = selectedItem();
+  const prevCount = item ? item.evidence.length : 0;
+  const res = runCli(game, item?.id, raw);
+  const addedEvidence = item && item.evidence.length > prevCount;
+  if (!addedEvidence) {
+    cliHistory.push({ cmd: raw, out: res.output || res.message, ok: res.ok });
+    cliHistory = cliHistory.slice(-14);
+  }
   if (res.debrief) feedback(res);
   else {
     playSfx(res.ok ? 'click' : 'warn');
@@ -730,6 +745,14 @@ document.addEventListener('click', event => {
   if (action === 'close-modal') { $('#modal').close(); return; }
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
+  if (action === 'toggle-speed') {
+    speedMode = speedMode === 1 ? 10 : 1;
+    realSecCounter = 0;
+    playSfx('click');
+    render();
+    toast(speedMode === 1 ? 'Real-Time pace: 10 real min = 1 sim hour (40-minute shift).' : 'Fast Drill pace (10x): 1 real sec = 1 sim minute (4-minute shift).');
+    return;
+  }
   if (action === 'toggle-beginner') {
     beginnerMode = !beginnerMode;
     playSfx('click');
@@ -765,7 +788,7 @@ document.addEventListener('click', event => {
   }
   if (action.startsWith('go-')) { playSfx('click'); navigate(action.slice(3)); return; }
   if (action === 'briefing') {
-    dialog('Your watch starts now.', `<p class="debrief-text">Welcome to the hyperscale data hall, engineer. Walk the floor, inspect live logs, and resolve incidents before SLAs expire.</p><div class="briefing-list"><p>${icon('clock')} <span><strong>1 second = 1 simulated minute.</strong> Pause anytime with Space.</span></p><p>${icon('bolt')} <span><strong>Walk or quick-jump.</strong> Use WASD/Arrows or click racks &amp; stations on the floor, or keys 1–7.</span></p><p>${icon('terminal')} <span><strong>Real interactive CLI.</strong> Type commands like <code>journalctl</code>, <code>dmesg</code>, <code>ipmitool sel</code>, or click quick buttons.</span></p><p>${icon('book')} <span><strong>Learn &amp; level up.</strong> Close tickets, ace Severity Lab rounds, and pass SRE Academy quizzes to unlock 12- and 16-rack halls!</span></p></div>`, button("Let's take the watch " + icon('arrow'), 'start', 'btn primary'));
+    dialog('Your watch starts now.', `<p class="debrief-text">Welcome to the hyperscale data hall, engineer. Take your time reading real-world Jira tickets, inspecting telemetry, and resolving incidents before SLAs expire.</p><div class="briefing-list"><p>${icon('clock')} <span><strong>Real-Time Shift (10 min = 1 sim hour).</strong> A 4-hour shift (9:00 AM – 1:00 PM) lasts <strong>40 real minutes</strong> so you can think like a real SRE. Toggle 10x anytime for fast drills.</span></p><p>${icon('bolt')} <span><strong>Walk or quick-jump.</strong> Use WASD/Arrows or click racks &amp; stations on the floor, or keys 1–8.</span></p><p>${icon('terminal')} <span><strong>Real interactive CLI.</strong> Type commands like <code>journalctl</code>, <code>dmesg</code>, <code>redfish</code>, <code>netbox</code>, <code>kubectl get pods</code>, or click quick buttons.</span></p><p>${icon('book')} <span><strong>Learn &amp; level up.</strong> Close tickets, ace Severity Lab rounds, explore DC Architecture, and pass Shadow Mode checks!</span></p></div>`, button("Let's take the watch " + icon('arrow'), 'start', 'btn primary'));
     return;
   }
   if (action === 'how-to') {
@@ -899,6 +922,7 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
+  if (event.key === 'Escape' && assistantState.open) { assistantState.open = false; render(); return; }
   if (event.key === 'Escape' && view !== 'overview') { navigate('overview'); return; }
   if (k === 'f' && !event.ctrlKey && !event.metaKey) { toggleFullscreen(); return; }
   if (['BUTTON', 'SUMMARY'].includes(event.target.tagName)) return;
@@ -959,7 +983,7 @@ function updateClock() {
   const clock = $('[data-clock]');
   if (!clock) return;
   clock.textContent = time(game.tick);
-  if ($('[data-shift-left]')) $('[data-shift-left]').textContent = `${Math.max(0, SHIFT_LENGTH - game.tick)}m left`;
+  if ($('[data-shift-left]')) $('[data-shift-left]').textContent = `${Math.max(0, Math.ceil((SHIFT_LENGTH - game.tick) * (speedMode === 1 ? 10 : 1) / 60))}m real`;
   const data = { ...metrics(game), avoided: money(game.avoided) };
   document.querySelectorAll('[data-stat]').forEach(element => { element.textContent = data[element.dataset.stat] || (element.dataset.stat === 'mttr' ? '--' : '0'); });
   document.querySelectorAll('[data-sla]').forEach(element => {
@@ -975,16 +999,21 @@ function updateClock() {
 setInterval(() => {
   if (game.phase !== 'running' || game.paused || $('#modal').open) return;
   const count = game.incidents.length;
-  const active = game.matrix.active;
   const breaches = game.incidents.filter(item => item.breached).length;
-  advance(game);
+  const matrixExpired = tickMatrix(game);
+  realSecCounter++;
+  const stepThreshold = speedMode === 1 ? 10 : 1; // 10 real sec = 1 sim min => 10 real min = 1 sim hr (40m shift)
+  if (realSecCounter >= stepThreshold) {
+    realSecCounter = 0;
+    advance(game, 1, { tickMatrixTimer: false });
+  }
   save();
   if (game.phase === 'ended') { playSfx('levelup'); render(); showSummary(); }
-  else if (active && !game.matrix.active) { playSfx('warn'); render(); const entry = game.debriefs[0]; dialog(entry.title, `<p class="debrief-text">${escape(entry.explanation)}</p>`); }
+  else if (matrixExpired) { playSfx('warn'); render(); const entry = game.debriefs[0]; dialog(entry.title, `<p class="debrief-text">${escape(entry.explanation)}</p>`); }
   else if (count !== game.incidents.length || breaches !== game.incidents.filter(item => item.breached).length) {
     if (view !== 'matrix' || !game.matrix.active) render();
     else updateClock();
-    if (count !== game.incidents.length) { playSfx('alert'); toast('New incident in the incoming queue.'); }
+    if (count !== game.incidents.length) { playSfx('alert'); toast('New real-time ticket arrived in your queue.'); }
   } else updateClock();
 }, 1000);
 

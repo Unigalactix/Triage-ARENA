@@ -7,6 +7,9 @@ export const RANKS = [
 
 export const CASES = {
   optic: {
+    jiraKey: 'TURNUP-4101', reporter: 'Turnup Optical Qualification Bot', runbook: 'RB-OPT-104 (Optical DOM & CRR)',
+    impact: 'Rack A-03 CoC blocked; checkout p99 latency +420ms on redundant path.',
+    symptoms: ['eth1/17 flapping every 15s since 09:00 AM', '14,208 CRC errors on leaf-03 ingress', 'Remote service restarts did not reduce drops'],
     title: 'Packet loss on rack A-03', service: 'Fabric / physical', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 1, sla: 85, component: 'optic', repair: 'clean', rack: 'A-03',
     concept: 'Optical DOM & CRR Protocol',
@@ -35,6 +38,9 @@ export const CASES = {
     lesson: 'Use DOM telemetry and connector inspection to isolate the link. Clean, verify, then reseat or replace only if the fault persists. A motherboard swap would not fix a dirty connector.',
   },
   software: {
+    jiraKey: 'SRE-2804', reporter: 'Alertmanager / Global Checkout SLO', runbook: 'RB-APP-201 (Emergency Release Rollback)',
+    impact: '100% HTTP 500 error rate on global checkout API; active S1 revenue loss.',
+    symptoms: ['Error spike began 09:02 AM immediately after release v2.8', 'Unhandled TypeError in checkout request handler', 'Hardware & fabric monitors report green'],
     title: 'Checkout API returns 500s', service: 'Commerce / application', mode: 'diagnostics', kind: 'code',
     severity: 1, priority: 1, sla: 75, repair: 'rollback', rack: 'A-01',
     concept: 'Deployment Correlation & Rollback',
@@ -62,6 +68,9 @@ export const CASES = {
     lesson: 'Correlate the failure with the deployment. Roll back to restore service, then ship and retest a permanent code fix. Healthy hardware is not a replacement candidate.',
   },
   config: {
+    jiraKey: 'INFRA-1922', reporter: 'Temporal Worker Health Watchdog', runbook: 'RB-CFG-112 (Identity Audience Drift)',
+    impact: 'Production worker fleet rejecting 100% of job tokens; queue backlog growing.',
+    symptoms: ['HTTP 401 Invalid Audience across all prod worker pods', 'Change CHG-204 applied at 09:10 AM', 'No code deployment or host crash recorded'],
     title: 'Worker fleet cannot authenticate', service: 'Hybrid cloud / identity', mode: 'diagnostics', kind: 'config',
     severity: 2, priority: 2, sla: 95, repair: 'config', rack: 'B-01',
     concept: 'Config Drift vs. Code Defects',
@@ -89,6 +98,9 @@ export const CASES = {
     lesson: 'Separate configuration failures from code defects. Restore the approved audience and verify token acceptance before closing the incident.',
   },
   ram: {
+    jiraKey: 'HW-3310', reporter: 'Machine Burn-In & Qualification Suite', runbook: 'RB-HW-205 (EDAC/MCE DIMM CRR)',
+    impact: 'tpu-node-b02 fenced & drained; cluster spare capacity reduced.',
+    symptoms: ['Repeated kernel panics on memory access', 'EDAC MC0 & BMC SEL both flag DIMM_B1', 'Approved maintenance window: host isolated and powered off'],
     title: 'Uncorrectable memory on B-02', service: 'Compute / physical', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 2, sla: 100, component: 'ram', repair: 'replace', rack: 'B-02',
     concept: 'EDAC / MCE / BMC Hardware Correlation',
@@ -117,6 +129,9 @@ export const CASES = {
     lesson: 'Correlate EDAC, MCE, and BMC evidence to the same DIMM. In this simulated, isolated maintenance window, follow the staged inspect/clean, reseat, replace process; verify after each step.',
   },
   network: {
+    jiraKey: 'NET-5018', reporter: 'BGP Fabric & Spine Monitor', runbook: 'RB-NET-310 (ECMP Black-Hole Drain)',
+    impact: 'Half of ECMP-hashed flows on Leaf-02 silently black-holed into down Spine B.',
+    symptoms: ['Spine B uplink carrier DOWN / Loss of Signal', 'BGP still advertises Spine B next-hop in ECMP', 'Spine A healthy and capable of carrying full load'],
     title: 'ECMP fabric running degraded', service: 'Network / leaf-spine', mode: 'network', kind: 'config',
     severity: 2, priority: 2, sla: 95, repair: 'fabric', rack: 'A-02',
     concept: 'Leaf-Spine ECMP & Black-Hole Prevention',
@@ -144,6 +159,9 @@ export const CASES = {
     lesson: 'Withdraw the failed path before repair. Repair and test the uplink, then reintroduce it into ECMP. Two healthy next hops restore resilience.',
   },
   dhcp: {
+    jiraKey: 'TURNUP-4188', reporter: 'Temporal Provisioning Orchestrator', runbook: 'RB-PROV-402 (Kea/iPXE/CoreDNS)',
+    impact: 'Expansion bare-metal trays in B-03 stuck at UEFI/iPXE boot; CoC delayed.',
+    symptoms: ['Console shows PXE-E51: no DHCP offers', 'Kea relay configured on VLAN 110 instead of VLAN 120', 'Subiquity boot filename empty & CoreDNS unreachable'],
     title: 'New nodes stuck at PXE boot', service: 'Provisioning / network', mode: 'network', kind: 'config',
     severity: 3, priority: 2, sla: 110, repair: 'boot', rack: 'B-03',
     concept: 'DHCP Relay, DORA Handshake, PXE & DNS',
@@ -171,6 +189,9 @@ export const CASES = {
     lesson: 'Fix the relay, complete Discover -> Offer -> Request -> Acknowledge, then validate the PXE boot target and DNS. A DHCP lease alone does not guarantee a successful network boot.',
   },
   power: {
+    jiraKey: 'FAC-1104', reporter: 'DCIM Power & PDU Telemetry', runbook: 'RB-PWR-501 (A/B Redundancy Interlock)',
+    impact: 'Rack A-04 running on single power path (Feed B at 61% load); zero redundancy.',
+    symptoms: ['BMC SEL: AC input lost on PSU_A', 'Upstream PDU-A breaker #4 alarm', 'PSU_B online keeping all rack hosts up — DO NOT DISCONNECT'],
     title: 'Rack A-04 lost power feed A', service: 'Facilities / power', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 1, sla: 80, component: 'power', repair: 'power', rack: 'A-04',
     concept: 'A/B Power Redundancy & Interlocks',
@@ -199,6 +220,9 @@ export const CASES = {
     lesson: 'Preserve the surviving feed. Dispatch qualified facilities staff to restore and verify A. Never disconnect the last healthy feed in a live rack.',
   },
   pcie: {
+    jiraKey: 'HW-3349', reporter: 'AI Accelerator Qualification Runner', runbook: 'RB-HW-218 (PCIe AER Reseat Protocol)',
+    impact: 'gpu-worker-b04 drained; accelerator 0000:81:00.0 missing after maintenance.',
+    symptoms: ['PCIe AER receiver error & link training failure on Slot 4', 'BMC reports intermittent Slot 4 presence', 'Card was swapped during previous maintenance window'],
     title: 'Accelerator disappears from PCIe', service: 'Compute / accelerator', mode: 'hall', kind: 'hardware',
     severity: 3, priority: 2, sla: 105, component: 'pcie', repair: 'reseat', rack: 'B-04',
     concept: 'PCIe AER & Staged CRR Maintenance',
@@ -227,6 +251,9 @@ export const CASES = {
     lesson: 'Use PCIe AER and slot presence to isolate the card. In the approved, powered-off maintenance simulation, inspect/clean and reseat before considering replacement.',
   },
   duplicate: {
+    jiraKey: 'SUP-7712', reporter: 'Customer Support Escalation Desk', runbook: 'RB-TRI-010 (Canonical Duplicate Linking)',
+    impact: 'Customer support escalated same checkout 500 signature as INC-1002.',
+    symptoms: ['Matches checkout v2.8 TypeError stack trace', 'Identical timestamp window & global scope', 'Confirm in logs, then link to canonical INC-1002'],
     title: 'Checkout failure reported again', service: 'Service desk / duplicate', mode: 'board', kind: 'duplicate',
     severity: 1, priority: 1, sla: 80, repair: 'duplicate', rack: 'A-01',
     concept: 'Duplicate Triage & Canonical Linking',
@@ -254,6 +281,9 @@ export const CASES = {
     lesson: 'Link to the canonical incident and preserve the reporter context. Do not spend a second repair budget or reject a valid duplicate as invalid.',
   },
   invalid: {
+    jiraKey: 'SUP-7740', reporter: 'External Partner Ticket Portal', runbook: 'RB-TRI-014 (Evidence-Led Rejection)',
+    impact: 'Zero production impact; partner bookmarked a formally retired staging URL.',
+    symptoms: ['Endpoint returns documented HTTP 410 Gone (CHG-188)', 'Supported staging portal returns HTTP 200 OK', 'Reproduce in service logs before rejecting'],
     title: '"Outage" on retired staging URL', service: 'Service desk / validation', mode: 'board', kind: 'invalid',
     severity: 4, priority: 3, sla: 110, repair: 'reject', rack: 'B-01',
     concept: 'Evidence-Led Defect Validation',
@@ -301,7 +331,7 @@ export const GUIDE = [
   ['Leaf-spine and ECMP', 'Each leaf connects to both spines. Equal-cost multipath can spread flows over healthy next hops. Withdraw a failed path, fix and test it, then re-advertise it. A route that is present but unusable creates a black hole.'],
   ['DHCP, PXE, and DNS', 'DORA is Discover -> Offer -> Request -> Acknowledge. A cross-subnet client needs the correct relay/VLAN. PXE also needs reachable boot services and a boot filename. DNS resolves service names after addressing works; test each layer independently.'],
   ['Scoring and promotion', 'Resolve and verify incidents for 70 XP, with 15 more inside SLA. Evidence-led duplicate/invalid dispositions award 45 XP. Each correct matrix card earns 20 XP once per career. Academy checks and quizzes earn 15 XP each. At 400 XP unlock Hall 02; at 1,000 XP unlock Hall 03 and cascade shifts. MTTR includes resolved reports; SLA compliance also counts expired and unfinished reports.'],
-  ['Shift time and saving', 'One real second equals one simulated minute. A shift lasts 240 minutes; each incident has 12 investigation energy. Inspections cost 1, most repairs cost 2. Escalate an exhausted incident to recover 4 energy at a 10-minute delay. Pausing and backgrounding freeze the simulation. Career and active shift autosave locally; clearing browser storage resets them.'],
+  ['Shift time and saving', 'In Real-Time mode (1x), 10 real minutes equal 1 simulated hour (10 real seconds = 1 simulated minute), making each 4-hour shift last 40 real minutes so you have realistic time to read tickets and investigate. Toggle 10x speed anytime for faster drills. Each incident has 12 investigation energy; pausing and backgrounding freeze the clock. Career and active shift autosave locally.'],
 ];
 
 export const LESSONS = [

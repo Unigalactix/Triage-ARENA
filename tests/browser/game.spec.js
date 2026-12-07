@@ -96,6 +96,7 @@ test('rating form survives arrivals, explains S4/P1, and times out on the next r
 
 test('hardware selection persists across multi-step CRR repairs', async ({ page }) => {
   await start(page);
+  await page.getByRole('button', { name: '1x · 40m' }).click();
   await page.clock.runFor(20000);
   await page.getByRole('button', { name: /Diagnostics/ }).click();
   await page.locator('#incident-picker').selectOption('INC-1004');
@@ -113,6 +114,7 @@ test('hardware selection persists across multi-step CRR repairs', async ({ page 
 
 test('network provisioning can be completed through the live UI', async ({ page }) => {
   await start(page);
+  await page.getByRole('button', { name: '1x · 40m' }).click();
   await page.clock.runFor(60000);
   await page.getByRole('button', { name: /Diagnostics/ }).click();
   await page.locator('#incident-picker').selectOption('INC-1006');
@@ -177,6 +179,7 @@ test('promoted careers render larger halls and isolate simultaneous cross-tenant
   await page.reload();
   await expect(page.locator('[data-rack]')).toHaveCount(16);
   await start(page);
+  await page.getByRole('button', { name: '1x · 40m' }).click();
   await page.clock.runFor(125000);
   await page.getByRole('button', { name: /Data center/ }).click();
   await page.locator('#incident-picker').selectOption('INC-1012');
@@ -256,4 +259,17 @@ test('live SRE assistant answers live next-step questions and glossary lookups',
   await page.locator('.chat-act-btn', { hasText: 'Open Layer 4 Blueprint' }).click();
   await expect(page.locator('.arch-detail-panel')).toContainText('Provisioning & Control Plane');
   await page.screenshot({ path: 'test-results/dc-architecture.png', fullPage: true });
+});
+
+test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift) with real-time Jira tickets', async ({ page }) => {
+  await start(page);
+  await expect(page.locator('[data-clock]')).toHaveText('9:00 AM');
+  await expect(page.locator('[data-shift-left]')).toHaveText('40m real');
+  await page.clock.runFor(600000);
+  await expect(page.locator('[data-clock]')).toHaveText('10:00 AM');
+  await expect(page.locator('[data-shift-left]')).toHaveText('30m real');
+  await page.locator('.queue-row[data-incident="INC-1001"]').click();
+  await expect(page.locator('.jira-tag')).toHaveText('TURNUP-4101');
+  await expect(page.locator('.ticket-brief')).toContainText('RB-OPT-104');
+  await page.screenshot({ path: 'test-results/realtime-ticket-hud.png', fullPage: true });
 });

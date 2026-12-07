@@ -27,7 +27,7 @@ Inspired by the learn-by-doing career-simulator idea of [SDE-ARENA](https://gith
 
 ### Play a shift
 
-1. Select **Start shift**. One real second is one simulated minute; a shift lasts 240 minutes.
+1. Select **Start shift**. In Real-Time mode (`1x`), **10 real minutes equal 1 simulated hour** (10 real seconds = 1 simulated minute), making each 4-hour shift (`9:00 AM – 1:00 PM`) last **40 real minutes** so you have realistic time to read Jira tickets and diagnose thoughtfully. Toggle `10x · 4m` anytime for rapid drills.
 2. Select an incident, **Take ownership**, then **Begin investigation**.
 3. Use **Diagnostics** to inspect two sources and isolate the fault domain.
 4. Apply an appropriate workbench, physical, or network mitigation.

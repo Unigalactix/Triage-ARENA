@@ -105,7 +105,19 @@ function resolveIncident(game, item, stage, xp) {
   return result(true, stage === 'Closed' ? 'Verified and closed. Good engineering.' : `Report ${stage.toLowerCase()} with evidence.`, { debrief: entry });
 }
 
-export function advance(game, count = 1) {
+export function tickMatrix(game) {
+  if (game.phase !== 'running' || game.paused || !game.matrix.active) return false;
+  if (game.matrix.remaining > 0) {
+    game.matrix.remaining--;
+    if (game.matrix.remaining === 0) {
+      answerMatrix(game, null, null);
+      return true;
+    }
+  }
+  return false;
+}
+
+export function advance(game, count = 1, { tickMatrixTimer = true } = {}) {
   if (game.phase !== 'running' || game.paused) return;
   for (let i = 0; i < count && game.phase === 'running'; i++) {
     game.tick++;
@@ -125,7 +137,7 @@ export function advance(game, count = 1) {
       const info = caseFor(item);
       return !item.repaired && !finished(item) && info.severity === 1 && !['duplicate', 'invalid'].includes(info.kind);
     })) game.outageTicks++;
-    if (game.matrix.active && game.matrix.remaining > 0) {
+    if (tickMatrixTimer && game.matrix.active && game.matrix.remaining > 0) {
       game.matrix.remaining--;
       if (game.matrix.remaining === 0) answerMatrix(game, null, null);
     }
