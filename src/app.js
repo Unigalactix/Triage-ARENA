@@ -1,11 +1,15 @@
-import { CASES, GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
-import { advance, caseFor, command, finished, metrics, newGame, rankFor, restoreGame, SHIFT_LENGTH } from './engine.js';
+import { academyMarkup } from './academy.js';
+import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
+import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH } from './engine.js';
+import { floorMapMarkup, nearestInteractable, rackCutawayMarkup } from './floor.js';
+import { isMuted, playSfx, toggleMute } from './sfx.js';
 
 const STORAGE = 'triage-arena.career.v1';
 const $ = selector => document.querySelector(selector);
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const money = amount => '$' + amount.toLocaleString('en-US');
 const time = tick => `${String(9 + Math.floor(tick / 60)).padStart(2, '0')}:${String(tick % 60).padStart(2, '0')}`;
+
 let game = newGame();
 let view = 'overview';
 let selected = 'INC-1001';
@@ -14,6 +18,12 @@ let component = 'optic';
 let saveError = '';
 let toastTimer;
 let bootError = '';
+let drawerOpen = true;
+let cliHistory = [];
+let player = { x: 405, y: 272, tx: 405, ty: 272 };
+let keys = new Set();
+let academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+
 try {
   const saved = localStorage.getItem(STORAGE);
   if (saved) game = restoreGame(saved);
@@ -34,26 +44,29 @@ const paths = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+  back: '<path d="M19 12H5m5 5-5-5 5-5"/>',
   shield: '<path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6z"/><path d="m8 12 3 3 5-6"/>',
   activity: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
-  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   play: '<path d="m8 4 12 8-12 8z"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-1 .5-1 1-1 2M12 17h.01"/>',
   coin: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 4 16 4 16 0V6M4 12v6c0 4 16 4 16 0"/>',
   flag: '<path d="M5 22V3m0 1c5-5 9 5 15 0v10c-6 5-10-5-15 0"/>',
-  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  expand: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  sound: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/>',
+  mute: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6m0-6 6 6"/>',
+  bulb: '<path d="M9 18h6m-5 4h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/>',
 };
-const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
+const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
 const navs = [
-  ['overview', 'grid', 'Mission control', '01'],
-  ['board', 'board', 'Defect lifecycle', '02'],
-  ['matrix', 'matrix', 'Severity lab', '03'],
-  ['diagnostics', 'terminal', 'Diagnostics', '04'],
-  ['hall', 'server', 'Data center', '05'],
-  ['network', 'network', 'Network lab', '06'],
-  ['guide', 'book', 'Field guide', '07'],
+  ['overview', 'grid', 'Mission control', '1'],
+  ['board', 'board', 'Defect lifecycle', '2'],
+  ['matrix', 'matrix', 'Severity lab', '3'],
+  ['diagnostics', 'terminal', 'Diagnostics', '4'],
+  ['hall', 'server', 'Data center', '5'],
+  ['network', 'network', 'Network lab', '6'],
+  ['guide', 'book', 'Field guide', '7'],
 ];
 const button = (text, action, cls = 'btn', extra = '') => `<button class="${cls}" data-action="${action}" ${extra}>${text}</button>`;
 const badge = item => `<span class="severity sev-${caseFor(item).severity}">S${caseFor(item).severity}</span>`;
@@ -92,23 +105,28 @@ function feedback(result) {
   save();
   render();
   if (result.debrief) {
-    dialog(result.debrief.title, `<p class="modal-meta">${escape(result.debrief.incident)} / POSTMORTEM DEBRIEF</p><p class="debrief-text">${escape(result.debrief.explanation)}</p><div class="callout">${icon('book')} The best fix is the smallest one supported by evidence.</div>`);
-  } else if (result.summary) showSummary();
-  else toast(result.message, !result.ok);
+    playSfx(result.ok ? 'success' : 'warn');
+    const d = result.debrief;
+    dialog(d.title, `<p class="modal-meta">${escape(d.incident)} · ${escape(d.concept || 'POSTMORTEM DEBRIEF')}</p><p class="debrief-text">${escape(d.explanation)}</p>${d.workflow ? `<div class="workflow-box"><span>OPTIMAL WORKFLOW</span><p>${escape(d.workflow)}</p></div>` : ''}<div class="callout">${icon('book')} The best fix is the smallest one supported by evidence.</div>`);
+  } else if (result.summary) {
+    playSfx('levelup');
+    showSummary();
+  } else {
+    playSfx(result.ok ? 'click' : 'warn');
+    toast(result.message, !result.ok);
+  }
 }
 
 function act(action, value) {
-  feedback(command(game, selectedItem()?.id, action, value));
+  const prevRank = rankFor(game.xp).name;
+  const res = command(game, selectedItem()?.id, action, value);
+  if (rankFor(game.xp).name !== prevRank) playSfx('levelup');
+  feedback(res);
 }
 
-function metricsMarkup() {
-  const data = metrics(game);
-  return `<div class="metrics">
-    <article class="metric"><span class="metric-icon teal">${icon('clock')}</span><div><span class="metric-label">MEAN TIME TO RESOLVE</span><strong><span data-stat="mttr">${data.mttr || '--'}</span><small> min</small></strong><span class="metric-note">Less firefighting. Faster recovery.</span></div></article>
-    <article class="metric"><span class="metric-icon blue">${icon('shield')}</span><div><span class="metric-label">SLA COMPLIANCE</span><strong><span data-stat="sla">${data.sla}</span><small>%</small></strong><span class="metric-note"><i class="tiny-dot"></i> Resolve before the deadline</span></div></article>
-    <article class="metric"><span class="metric-icon amber">${icon('coin')}</span><div><span class="metric-label">REPLACEMENT COST AVOIDED</span><strong data-stat="avoided">${money(game.avoided)}</strong><span class="metric-note">Evidence over expensive guesses</span></div></article>
-    <article class="metric"><span class="metric-icon violet">${icon('activity')}</span><div><span class="metric-label">SIMULATED SERVICE UPTIME</span><strong><span data-stat="uptime">${data.uptime}</span><small>%</small></strong><span class="metric-note">Across this on-call shift</span></div></article>
-  </div>`;
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => toast('Fullscreen blocked by browser policy.', true));
+  else document.exitFullscreen?.();
 }
 
 function render() {
@@ -120,104 +138,160 @@ function render() {
   const rank = rankFor(game.xp);
   const next = RANKS[RANKS.indexOf(rank) + 1];
   const pct = next ? Math.min(100, Math.round((game.xp - rank.xp) / (next.xp - rank.xp) * 100)) : 100;
+  const data = metrics(game);
+  const urgent = game.incidents.find(item => !finished(item) && !item.repaired && caseFor(item).severity <= 2);
+
   $('#app').innerHTML = `
-    <aside class="sidebar">
-      <a class="brand" href="#overview" data-view="overview" aria-label="Triage ARENA mission control"><span class="brand-mark">T<span>›</span></span><span>triage<span class="brand-arena">ARENA<span class="brand-dot">.</span></span></span></a>
-      <div class="workspace-label"><span class="tiny-dot"></span> OPERATIONS WORKSPACE <span class="workspace-badge">v1.0</span></div>
-      <nav aria-label="Main navigation">${navs.map(([id, glyph, label, number]) => `<button data-view="${id}" class="nav-item ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span><span class="nav-number">${id === 'board' && metrics(game).open ? metrics(game).open : number}</span></button>`).join('')}</nav>
-      <div class="sidebar-bottom">
-        <div class="career-card"><div class="career-top">${icon('flag')} YOUR CAREER <span>${game.xp} XP</span></div><strong>${rank.name}</strong><div class="progress"><span style="width:${pct}%"></span></div><small>${next ? `${next.xp - game.xp} XP to ${next.name}` : 'Top rank. You own the watch.'}</small><div class="hall-unlocks">${RANKS.map(r => `<span class="${game.xp >= r.xp ? 'unlocked' : ''}">HALL ${r.hall}</span>`).join('')}</div></div>
-        <button class="sidebar-help" data-action="how-to">${icon('help')} First time on call? <span>↗</span></button>
-        <div class="operator"><span class="avatar">UN</span><div><strong>Unigalactix</strong><small>On-call engineer</small></div><span class="online-dot" title="Local simulation"></span></div>
-      </div>
-    </aside>
-    <div class="workspace">
-      <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong>${navs.find(n => n[0] === view)[2]}</strong></div><div class="topbar-right"><span class="local-status"><i class="tiny-dot"></i> LOCAL SIMULATION</span><button class="icon-btn" data-action="how-to" aria-label="How to play">${icon('help')}</button><span class="top-avatar">U</span></div></header>
-      <main id="main" tabindex="-1">
+    <div class="game-shell">
+      <header class="hud">
+        <div class="hud-left">
+          <a class="brand" href="#overview" data-view="overview" aria-label="Triage ARENA mission control">
+            <span class="brand-mark">T<span>›</span></span>
+            <span>triage<span class="brand-arena">ARENA<span class="brand-dot">.</span></span></span>
+          </a>
+          <div class="shift-pill page-heading">
+            <span class="tiny-dot"></span>
+            <span>SHIFT ${String(game.shift).padStart(2, '0')} · HALL ${rank.hall}</span>
+          </div>
+          <div class="career-pill">
+            <div class="career-top"><strong>${rank.name}</strong><span>${game.xp} XP</span></div>
+            <div class="progress"><span style="width:${pct}%"></span></div>
+          </div>
+        </div>
+
+        <div class="hud-kpis" aria-label="Live shift metrics">
+          <div class="kpi"><span>MTTR</span><strong><b data-stat="mttr">${data.mttr || '--'}</b>m</strong></div>
+          <div class="kpi"><span>SLA</span><strong><b data-stat="sla">${data.sla}</b>%</strong></div>
+          <div class="kpi"><span>SAVED</span><strong data-stat="avoided">${money(game.avoided)}</strong></div>
+          <div class="kpi"><span>UPTIME</span><strong><b data-stat="uptime">${data.uptime}</b>%</strong></div>
+        </div>
+
+        <div class="hud-right">
+          <div class="shift-clock">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>/ 13:00</span></div>
+          ${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn')}`}
+          <button class="icon-btn" data-action="sound" aria-label="${isMuted() ? 'Unmute sound effects' : 'Mute sound effects'}" title="${isMuted() ? 'Unmute SFX' : 'Mute SFX'}">${icon(isMuted() ? 'mute' : 'sound')}</button>
+          <button class="icon-btn" data-action="fullscreen" aria-label="Toggle fullscreen" title="Toggle Fullscreen (F)">${icon('expand')}</button>
+          <button class="icon-btn" data-action="how-to" aria-label="How to play" title="How to play">${icon('help')}</button>
+        </div>
+      </header>
+
+      <main id="main" class="game-stage ${view === 'overview' ? 'floor-mode' : 'workstation-mode'}" tabindex="-1">
         ${saveError ? `<div class="save-error" role="alert">${escape(saveError)} ${button('Reset career', 'reset', 'text-btn')}</div>` : ''}
-        <section class="page-heading"><div><div class="eyebrow"><span class="tiny-dot"></span> ON-CALL SIMULATOR <span class="eyebrow-divider">/</span> SHIFT ${String(game.shift).padStart(2, '0')}</div><h1>${({ overview: 'Keep the lights on.', board: 'Every defect has a journey.', matrix: 'Impact is not urgency.', diagnostics: 'Follow the evidence.', hall: 'Where cloud meets metal.', network: 'Find the path forward.', guide: 'Your on-call field guide.' })[view]}</h1><p>${({ overview: 'Triage the noise. Find the signal. Build a more reliable world.', board: 'Take ownership, isolate the fault, and verify your way to Closed.', matrix: 'One incident. Two decisions. Learn to tell severity from priority.', diagnostics: 'Good engineers have hypotheses. Great engineers test them.', hall: 'Trace the fault. Protect the redundancy. Send the right repair.', network: 'Healthy routes, complete handshakes, and no packets left behind.', guide: 'Real engineering concepts. A safe place to make mistakes.' })[view]}</p></div>
-          <div class="shift-controls"><div class="shift-clock">${icon('clock')} <strong data-clock>${time(game.tick)}</strong><span>/ 13:00</span></div>${game.phase === 'ready' ? button(icon('play') + ' Start shift', 'briefing', 'btn primary') : game.phase === 'ended' ? button('Shift report ' + icon('arrow'), 'summary', 'btn primary') : `${button(icon(game.paused ? 'play' : 'pause') + (game.paused ? ' Resume' : ' Pause'), 'pause', 'btn secondary')}${button('End shift', 'end-confirm', 'text-btn')}`}</div>
-        </section>
         ${game.phase === 'running' && game.paused ? `<div class="pause-banner">${icon('pause')} Shift paused. Your clock, SLAs, and rating timer are frozen. ${button('Resume shift', 'pause', 'text-btn')}</div>` : ''}
-        ${metricsMarkup()}
-        <div id="view-content">${({ overview: overview, board, matrix, diagnostics, hall, network, guide })[view]()}</div>
-        <footer class="page-footer"><span><span class="tiny-dot"></span> Built for the engineers who keep everything running.</span><span>TRIAGE ARENA <span class="footer-divider">/</span> <a href="https://github.com/Unigalactix/Triage-ARENA" target="_blank" rel="noopener noreferrer">by Unigalactix ↗</a></span></footer>
+
+        ${view === 'overview' ? floorStage(data, rank, urgent) : workstationStage()}
       </main>
+
+      <nav class="game-dock" aria-label="Main navigation">
+        ${navs.map(([id, glyph, label, key]) => `<button data-view="${id}" class="dock-btn ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''}>
+          <kbd>${key}</kbd>
+          ${icon(glyph)}
+          <span>${label}</span>
+          ${id === 'board' && data.open ? `<span class="dock-badge">${data.open}</span>` : ''}
+        </button>`).join('')}
+      </nav>
     </div>`;
+
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   else if (focusAction) {
     const same = [...document.querySelectorAll('#app [data-action]')].find(element => element.dataset.action === focusAction && element.dataset.value === focusValue && !element.disabled);
-    const next = same || (focusAction === 'move' ? $('.context-actions button:not(:disabled)') : null);
-    next?.focus({ preventScroll: true });
+    const nextBtn = same || (focusAction === 'move' ? $('.context-actions button:not(:disabled)') : null);
+    nextBtn?.focus({ preventScroll: true });
   }
 }
 
-function overview() {
-  const data = metrics(game);
-  const rank = rankFor(game.xp);
-  return `
-    <div class="overview-grid">
-      <section class="hall-preview panel"><div class="panel-top dark-top"><div><span class="eyebrow">INFRASTRUCTURE OVERVIEW</span><h2>Your corner of the cloud<span class="live-pill"><i></i> ${game.phase === 'running' && !game.paused ? 'LIVE' : 'STANDBY'}</span></h2></div><button class="map-expand" data-view="hall" aria-label="Open data center">${icon('arrow')}</button></div>
-        ${mapMarkup(false)}
-        <div class="map-bottom"><span><i class="legend-dot green"></i> Healthy <i class="legend-dot orange"></i> Needs attention <i class="legend-dot dim"></i> Standby</span><span>${icon('globe')} US EAST <b>/</b> HALL ${rank.hall}</span></div>
-      </section>
-      <section class="shift-card panel"><div class="section-kicker">${icon('flag')} THE MISSION</div><div class="shift-label">SHIFT ${String(game.shift).padStart(2, '0')} <span>FOUNDATIONS${game.xp >= 1000 ? ' / CASCADE' : game.xp >= 400 ? ' / SCALE' : ''}</span></div><h2>A calm mind.<br>A reliable system.</h2><p>You are the first line of defense between a noisy alert and a real outage. Make every investigation count.</p>
-        <div class="mission-item"><span class="mission-num">01</span><div><strong>Own the incoming queue</strong><small>Assign, investigate, and resolve.</small></div></div>
-        <div class="mission-item"><span class="mission-num">02</span><div><strong>Diagnose before replacing</strong><small>Evidence saves time and hardware.</small></div></div>
-        <div class="mission-item"><span class="mission-num">03</span><div><strong>Leave it better than you found it</strong><small>Retest the fix. Close the loop.</small></div></div>
-        <div class="shift-progress"><span>SHIFT PROGRESS <b data-shift-progress>${Math.round(game.tick / SHIFT_LENGTH * 100)}%</b></span><div class="progress"><span data-timebar style="width:${game.tick / SHIFT_LENGTH * 100}%"></span></div><small><b data-stat="resolved">${data.resolved}</b> resolved <span>·</span> <b>${data.open}</b> awaiting your expertise</small></div>
-      </section>
+function floorStage(data, rank, urgent) {
+  return `<div class="floor-world">
+    <div class="floor-canvas-wrap">
+      ${urgent && game.phase === 'running' ? `<button class="pager-pill" data-incident="${urgent.id}"><span class="pager-dot"></span><strong>PAGER · ${urgent.id}:</strong> ${escape(caseFor(urgent).title)} <span>(Rack ${caseFor(urgent).rack})</span> ${icon('arrow')}</button>` : ''}
+      ${floorMapMarkup(game, selectedItem(), player, true)}
+      <div class="floor-controls-hint">
+        <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> or <strong>Click</strong> to walk</span>
+        <span><kbd>E</kbd> Interact</span>
+        <span><kbd>1</kbd>–<kbd>7</kbd> Stations</span>
+        <span><kbd>F</kbd> Fullscreen</span>
+      </div>
+      <div class="floor-legend">
+        <span><i class="legend-dot green"></i> Healthy</span>
+        <span><i class="legend-dot orange"></i> Alert</span>
+        <span><i class="legend-dot red"></i> S1 Critical</span>
+        <span>HALL ${rank.hall} · ${Math.round(game.tick / SHIFT_LENGTH * 100)}% SHIFT</span>
+      </div>
     </div>
-    <div class="bottom-grid"><section class="panel queue-panel"><div class="panel-top"><div><h2>Incoming queue <span class="count-badge">${data.open}</span></h2><p>A little urgency. A lot of opportunity.</p></div><button class="text-btn" data-view="board">Open board ${icon('arrow')}</button></div>${queueMarkup()}<div class="queue-footer">${icon('bolt')} New incidents arrive throughout the shift. Protect your investigation energy.</div></section>
-      <section class="panel activity-panel"><div class="panel-top"><div><h2>On the radar</h2><p>Your shift, one signal at a time.</p></div><span class="radar-dot"></span></div><div class="activity-feed">${game.events.slice(0, 4).map(entry => `<div class="activity-entry"><span class="activity-marker ${entry.tone}"></span><div><p>${escape(entry.text)}</p><small>${time(entry.tick)} <span>/</span> OPERATIONS</small></div></div>`).join('')}</div><button class="activity-link text-btn" data-action="journal">View postmortem journal ${icon('arrow')}</button></section>
+
+    <aside class="floor-drawer ${drawerOpen ? 'open' : 'collapsed'}">
+      <button class="drawer-toggle" data-action="toggle-drawer" aria-label="${drawerOpen ? 'Collapse mission panel' : 'Expand mission panel'}">${drawerOpen ? '›' : '‹'}</button>
+      <div class="drawer-inner">
+        <div class="drawer-hero">
+          <span class="eyebrow"><span class="tiny-dot"></span> ON-CALL SIMULATOR</span>
+          <h1>Keep the lights on.</h1>
+          <p>Walk the data hall, inspect live telemetry, and resolve incidents before SLAs expire.</p>
+        </div>
+
+        <div class="drawer-section">
+          <div class="drawer-head"><h2>Incoming queue <span class="count-badge">${data.open}</span></h2><button class="text-btn" data-view="board">DRV Board ${icon('arrow')}</button></div>
+          ${queueMarkup()}
+        </div>
+
+        <div class="drawer-section">
+          <div class="drawer-head"><h2>On the radar</h2><button class="text-btn" data-action="journal">Postmortems ${icon('arrow')}</button></div>
+          <div class="activity-feed">${game.events.slice(0, 4).map(entry => `<div class="activity-entry"><span class="activity-marker ${entry.tone}"></span><div><p>${escape(entry.text)}</p><small>${time(entry.tick)}</small></div></div>`).join('')}</div>
+        </div>
+
+        <div class="drawer-footer">
+          <button class="btn secondary full-w" data-view="guide">${icon('book')} Open SRE Academy &amp; Quizzes</button>
+        </div>
+      </div>
+    </aside>
+  </div>`;
+}
+
+function workstationStage() {
+  const titles = {
+    board: ['Every defect has a journey.', 'Drag tickets across DRV stages, link duplicates, and verify before closing.'],
+    matrix: ['Impact is not urgency.', 'Separate technical severity (S1–S4) from business priority (P1–P3) under pressure.'],
+    diagnostics: ['Follow the evidence.', 'Run simulated Linux & BMC commands to isolate code, config, or physical hardware.'],
+    hall: ['Where cloud meets metal.', 'Inspect the 12U server rack cutaway, execute CRR maintenance, and protect A/B power.'],
+    network: ['Find the path forward.', 'Eliminate ECMP black holes and repair the DHCP DORA -> PXE -> DNS boot chain.'],
+    guide: ['SRE Academy & Field Guide.', 'Interactive lessons, certification quizzes (+15 XP), and searchable infrastructure glossary.'],
+  };
+  const [heading, subtitle] = titles[view];
+  return `<div class="workstation-shell">
+    <div class="ws-header">
+      <div>
+        <h1>${heading}</h1>
+        <p>${subtitle}</p>
+      </div>
+      <div class="ws-actions">
+        ${button(icon('back') + ' Back to Floor (Esc)', 'go-overview', 'btn secondary')}
+      </div>
     </div>
-    <div class="learning-strip"><span class="learning-icon">${icon('book')}</span><div><strong>Not every red light needs a new motherboard.</strong><span>Learn real triage skills by making decisions, not memorizing definitions.</span></div><button data-view="guide" class="text-btn">Explore the field guide ${icon('arrow')}</button></div>`;
+    <div class="ws-body">
+      ${({ board, matrix, diagnostics, hall, network, guide })[view]()}
+    </div>
+  </div>`;
 }
 
 function queueMarkup() {
   const active = game.incidents.filter(item => !finished(item));
-  if (!active.length) return `<div class="empty-state">${icon('check')}<h3>A quiet queue. Nicely done.</h3><p>${game.schedule.length ? 'Keep an eye on the radar. More reports will arrive.' : 'All reports resolved. End the shift to review your results.'}</p></div>`;
-  return `<div class="queue-table"><div class="queue-table-head"><span>INCIDENT / SERVICE</span><span>IMPACT</span><span>SLA REMAINING</span><span></span></div>${active.slice(0, 4).map(item => `<button class="queue-row" data-incident="${item.id}"><span class="queue-title"><span class="incident-symbol ${caseFor(item).kind}">${icon(caseFor(item).mode === 'hall' ? 'server' : caseFor(item).mode === 'network' ? 'network' : 'terminal')}</span><span><strong>${escape(caseFor(item).title)}</strong><small>${item.id} <b>·</b> ${escape(caseFor(item).service)}</small></span></span><span>${badge(item)} <span class="priority-label">P${caseFor(item).priority}</span></span><span class="sla-cell ${item.breached ? 'overdue' : ''}" data-sla="${item.id}">${Math.max(0, caseFor(item).sla - (game.tick - item.at))} min</span><span class="row-arrow">${icon('arrow')}</span></button>`).join('')}</div>`;
-}
-
-function mapMarkup(full) {
-  const level = RANKS.indexOf(rankFor(game.xp));
-  const columns = 4 + level * 2;
-  const floorColumns = 4 + columns * 2;
-  const rackIds = ['A', 'B'].flatMap(row => Array.from({ length: columns }, (_, i) => `${row}-${String(i + 1).padStart(2, '0')}`));
-  const width = 830 + level * 140;
-  const height = 430 + level * 64;
-  const project = (c, r) => [392 + (c - r) * 35, 60 + (c + r) * 16];
-  const polygon = points => points.map(p => p.join(',')).join(' ');
-  let tiles = '';
-  for (let r = 0; r < 11; r++) for (let c = 0; c < floorColumns; c++) {
-    const corners = [project(c, r), project(c + 1, r), project(c + 1, r + 1), project(c, r + 1)];
-    tiles += `<polygon points="${polygon(corners)}" fill="${r === 4 || r === 5 ? '#143943' : '#122c38'}" stroke="#21404b" stroke-width=".6"/>`;
-  }
-  const racks = rackIds.map((id, i) => {
-    const [x, y] = project(2 + (i % columns) * 2.1, i < columns ? 2 : 7);
-    const active = game.incidents.find(item => caseFor(item).rack === id && !finished(item));
-    const warn = !!active;
-    const color = warn ? '#f5ad58' : '#55d6ba';
-    const slots = Array.from({ length: 6 }, (_, j) => `<path d="m${x - 26} ${y - 77 + j * 9} 29 13" stroke="#3a6570" stroke-width="4"/><path d="m${x - 24} ${y - 78 + j * 9} 23 10" stroke="#152d39" stroke-width="3"/><circle cx="${x - 22}" cy="${y - 77 + j * 9}" r="1.4" fill="${j === 2 ? color : '#47b69f'}" class="${warn ? 'blink-light' : ''}"/>`).join('');
-    return `<g class="rack ${full && selectedItem() && caseFor(selectedItem()).rack === id ? 'selected-rack' : ''}" role="button" tabindex="0" aria-label="Rack ${id}${warn ? ', alert: ' + escape(caseFor(active).title) : ', healthy'}" data-rack="${id}">
-      <polygon points="${x - 38},${y + 3} ${x + 5},${y + 24} ${x + 45},${y + 5} ${x + 5},${y - 13}" fill="#071b26" opacity=".65"/>
-      <path d="m${x - 30} ${y - 84} 35 16v79l-35-16Z" fill="#204650" stroke="#51727b" stroke-width=".8"/>
-      <path d="m${x + 5} ${y - 68} 29-14v79L${x + 5} ${y + 11}Z" fill="#102936" stroke="#325763" stroke-width=".8"/>
-      <path d="m${x - 30} ${y - 84} 29-14 35 16-29 14Z" fill="#355761" stroke="#729197" stroke-width=".8"/>
-      <path d="m${x - 22} ${y - 85} 21-10 21 10-21 10Z" fill="#294a54"/>
-      ${slots}<path d="m${x + 12} ${y - 55} 14-7m-14 13 14-7m-14 13 14-7m-14 13 14-7m-14 13 14-7" stroke="#284b58" stroke-width="2"/>
-      <path class="rack-indicator" d="m${x - 26} ${y - 20} 26 12" stroke="${color}" stroke-width="2.5"/>
-      <text x="${x}" y="${y + 35}" text-anchor="middle" fill="${warn ? '#ffcb8c' : '#8db7bf'}" font-size="10" font-family="monospace" letter-spacing="1">${id}</text>
-      ${warn ? `<circle cx="${x + 2}" cy="${y - 110}" r="9" fill="#473f2f" stroke="#f3b35f"/><text x="${x + 2}" y="${y - 106}" text-anchor="middle" fill="#ffce87" font-size="12" font-weight="bold">!</text>` : ''}
-    </g>`;
-  }).join('');
-  return `<div class="map-scene ${full ? 'full-map' : ''}"><div class="map-overlay"><span><i class="tiny-dot"></i> ${game.phase === 'running' ? 'TELEMETRY CONNECTED' : 'AWAITING YOUR SHIFT'}</span><small>${rackIds.length} RACKS <span>·</span> ${level === 2 ? 'MULTI-TENANT CLUSTER' : 'A/B REDUNDANCY'}</small></div><svg class="datacenter-map" viewBox="0 0 ${width} ${height}" aria-label="Interactive isometric data center with ${rackIds.length} server racks" role="img"><defs><radialGradient id="floor-glow"><stop stop-color="#1b4e56" stop-opacity=".65"/><stop offset="1" stop-color="#0b202d" stop-opacity="0"/></radialGradient></defs><ellipse cx="${width / 2}" cy="${height / 2}" rx="${width / 2 - 35}" ry="${height / 2 - 25}" fill="url(#floor-glow)"/>${tiles}<path d="m250 217 219 101" stroke="#4bc5ba" stroke-width="1.5" stroke-dasharray="5 6" opacity=".6" class="flow-line"/>${racks}<g transform="translate(397 272)"><ellipse cy="10" rx="11" ry="5" fill="#061a26"/><path d="M-5 0v8m9-7v10" stroke="#86c8c0" stroke-width="4"/><path d="M-6-10 5-8 7 3-7-1Z" fill="#19b79d"/><circle cy="-16" r="6" fill="#edd3ae"/><path d="M-6-18q6-10 12 2" fill="#183444"/></g><text x="138" y="331" fill="#5b8c98" font-size="9" letter-spacing="3" transform="rotate(25 138 331)">COLD AISLE</text><text x="${width - 186}" y="${height - 87}" fill="#5b8c98" font-size="9" letter-spacing="3" transform="rotate(-25 ${width - 186} ${height - 87})">HOT AISLE</text></svg><div class="map-coordinates">39° 02' N <span>/</span> 77° 29' W <span class="sim-label">SIMULATED SITE</span></div></div>`;
+  if (!active.length) return `<div class="empty-state">${icon('check')}<h3>Quiet queue!</h3><p>${game.schedule.length ? 'More alerts will arrive soon.' : 'All incidents resolved. End shift to view your handover.'}</p></div>`;
+  return `<div class="queue-list">${active.slice(0, 5).map(item => `<button class="queue-row" data-incident="${item.id}">
+    <div class="queue-row-top">${badge(item)} <span class="priority-label">P${caseFor(item).priority}</span> <span class="mono muted">${item.id}</span> <span class="sla-cell ${item.breached ? 'overdue' : ''}" data-sla="${item.id}">${Math.max(0, caseFor(item).sla - (game.tick - item.at))}m</span></div>
+    <strong>${escape(caseFor(item).title)}</strong>
+    <small>Rack ${escape(caseFor(item).rack)} · ${escape(caseFor(item).service)}</small>
+  </button>`).join('')}</div>`;
 }
 
 function incidentPicker(mode) {
   const item = selectedItem();
-  return `<div class="tool-toolbar"><div>${icon(({ diagnostics: 'terminal', hall: 'server', network: 'network', board: 'board' })[mode])}<span>ACTIVE INVESTIGATION</span></div><label class="sr-only" for="incident-picker">Select incident</label><select id="incident-picker">${game.incidents.map(entry => `<option value="${entry.id}" ${entry.id === item?.id ? 'selected' : ''}>${entry.id} · ${escape(caseFor(entry).title)}${finished(entry) ? ' [resolved]' : ''}</option>`).join('')}</select></div>`;
+  return `<div class="tool-toolbar">
+    <div class="toolbar-left">${icon(({ diagnostics: 'terminal', hall: 'server', network: 'network', board: 'board' })[mode])}<span>ACTIVE INVESTIGATION</span></div>
+    <div class="toolbar-right">
+      <label class="sr-only" for="incident-picker">Select incident</label>
+      <select id="incident-picker">${game.incidents.map(entry => `<option value="${entry.id}" ${entry.id === item?.id ? 'selected' : ''}>${entry.id} · ${escape(caseFor(entry).title)}${finished(entry) ? ' [resolved]' : ''}</option>`).join('')}</select>
+      ${button(icon('bulb') + ' Coach Hint', 'coach-hint', 'btn secondary hint-btn')}
+    </div>
+  </div>`;
 }
 
 function incidentContext() {
@@ -225,41 +299,97 @@ function incidentContext() {
   if (!item) return '';
   const info = caseFor(item);
   const next = STAGES[STAGES.indexOf(item.stage) + 1];
-  return `<section class="incident-context panel"><div class="context-head"><div class="tag-row">${badge(item)}<span class="priority-label">PRIORITY ${info.priority}</span><span class="status-tag">${item.stage}</span><span class="mono muted">${item.id}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div><span class="energy">${icon('bolt')} ${item.energy}/12 energy</span></div><h2>${escape(info.title)}</h2><p>${escape(info.description)}</p><div class="context-actions">
-    ${['New', 'Assigned'].includes(item.stage) ? button(item.stage === 'New' ? 'Take ownership' : 'Begin investigation', 'move', 'btn primary', `data-value="${next}"`) : ''}
-    ${item.stage === 'Fixed' ? button('Move to Retest', 'move', 'btn primary', 'data-value="Retest"') : ''}
-    ${item.stage === 'Retest' ? `${button(item.verified ? icon('check') + ' Verification passed' : 'Run verification', 'verify', 'btn secondary', item.verified ? 'disabled' : '')}${button('Close incident', 'move', 'btn primary', `data-value="Closed" ${!item.verified ? 'disabled' : ''}`)}${button('Reopen', 'move', 'text-btn', 'data-value="Open"')}` : ''}
-    ${item.stage === 'Open' ? `<span class="muted small">${icon('shield')} ${item.diagnosis ? `Isolated: ${item.diagnosis}` : 'Isolate the fault domain before applying a fix.'}</span>` : ''}
-    ${finished(item) ? `<span class="success-text">${icon('check')} Resolved at ${time(item.resolvedAt)}${item.canonical ? ' / linked to ' + escape(item.canonical) : ''}</span>` : ''}
-    ${!finished(item) && item.energy <= 4 ? button('Escalate (+4 energy / 10 min)', 'escalate', 'btn secondary') : ''}
-    ${!finished(item) ? `<span class="context-sla">SLA <strong data-sla="${item.id}">${Math.max(0, info.sla - (game.tick - item.at))} min</strong></span>` : ''}
-  </div></section>`;
+  return `<section class="incident-context panel">
+    <div class="context-head">
+      <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
+      <span class="energy">${icon('bolt')} ${item.energy}/12 energy</span>
+    </div>
+    <h2>${escape(info.title)}</h2>
+    <p>${escape(info.description)}</p>
+    <div class="context-actions">
+      ${['New', 'Assigned'].includes(item.stage) ? button(item.stage === 'New' ? 'Take ownership' : 'Begin investigation', 'move', 'btn primary', `data-value="${next}"`) : ''}
+      ${item.stage === 'Fixed' ? button('Move to Retest', 'move', 'btn primary', 'data-value="Retest"') : ''}
+      ${item.stage === 'Retest' ? `${button(item.verified ? icon('check') + ' Verification passed' : 'Run verification', 'verify', 'btn secondary', item.verified ? 'disabled' : '')}${button('Close incident', 'move', 'btn primary', `data-value="Closed" ${!item.verified ? 'disabled' : ''}`)}${button('Reopen', 'move', 'text-btn', 'data-value="Open"')}` : ''}
+      ${item.stage === 'Open' ? `<span class="muted small">${icon('shield')} ${item.diagnosis ? `Isolated: ${item.diagnosis}` : 'Collect 2 logs & isolate the fault domain.'}</span>` : ''}
+      ${finished(item) ? `<span class="success-text">${icon('check')} Resolved at ${time(item.resolvedAt)}${item.canonical ? ' / linked to ' + escape(item.canonical) : ''}</span>` : ''}
+      ${!finished(item) && item.energy <= 4 ? button('Escalate (+4 energy / 10 min)', 'escalate', 'btn secondary') : ''}
+      ${!finished(item) ? `<span class="context-sla">SLA <strong data-sla="${item.id}">${Math.max(0, info.sla - (game.tick - item.at))} min</strong></span>` : ''}
+    </div>
+  </section>`;
 }
 
 function board() {
-  return `${incidentPicker('board')}<div class="board-help"><span>${icon('board')} Drag tickets to the next stage, or select a ticket and use the controls below.</span><span>FIX WITH EVIDENCE. CLOSE WITH CONFIDENCE.</span></div>
-    <div class="kanban">${STAGES.map(stage => `<section class="kanban-column" data-stage="${stage}" aria-label="${stage} tickets"><div class="column-title"><span class="stage-dot stage-${stage.toLowerCase()}"></span><h2>${stage}</h2><span>${game.incidents.filter(item => item.stage === stage).length}</span></div><div class="column-cards">${game.incidents.filter(item => item.stage === stage).map(item => `<button draggable="true" data-ticket="${item.id}" class="ticket ${item.id === selected ? 'selected' : ''}" aria-label="Select ${item.id}: ${escape(caseFor(item).title)}"><div><span class="mono">${item.id}</span>${badge(item)}</div><h3>${escape(caseFor(item).title)}</h3><p>${escape(caseFor(item).service)}</p><footer><span>P${caseFor(item).priority}</span><span>${item.energy} ${icon('bolt')}</span></footer></button>`).join('') || '<div class="column-empty">Clear for now</div>'}</div></section>`).join('')}</div>
-    ${incidentContext()}<div class="two-col"><section class="panel tool-panel"><span class="eyebrow">NEXT BEST ACTION</span><h2>A ticket is more than a status.</h2><p>Open the correct workspace to collect evidence and apply a mitigation. The board records the journey, not just the destination.</p><div class="button-row">${button(icon('terminal') + ' Diagnostic workbench', 'go-diagnostics', 'btn primary')}${button(icon('server') + ' Data center', 'go-hall', 'btn secondary')}${button(icon('network') + ' Network lab', 'go-network', 'btn secondary')}</div></section><section class="panel tool-panel"><span class="eyebrow">REPORT VALIDATION</span><h2>Duplicate or not a defect?</h2><p>Inspect service logs first. Link matching reports to a canonical defect; reject only when evidence confirms expected behavior.</p><label for="canonical">Canonical incident</label><select id="canonical">${game.incidents.filter(item => item.id !== selected).map(item => `<option value="${item.id}">${item.id} · ${escape(caseFor(item).title)}</option>`).join('')}</select><div class="button-row">${button('Link duplicate', 'duplicate', 'btn secondary')}${button('Reject invalid report', 'reject', 'btn secondary')}${button('Inspect service logs (1 energy)', 'inspect', 'text-btn', 'data-value="journal"')}</div></section></div>
+  return `${incidentPicker('board')}<div class="board-help"><span>${icon('board')} Drag tickets across stages, or select a ticket and use the action bar below.</span><span>NEW → ASSIGNED → OPEN → FIXED → RETEST → CLOSED</span></div>
+    <div class="kanban">${STAGES.map(stage => `<section class="kanban-column" data-stage="${stage}" aria-label="${stage} tickets"><div class="column-title"><span class="stage-dot stage-${stage.toLowerCase()}"></span><h2>${stage}</h2><span>${game.incidents.filter(item => item.stage === stage).length}</span></div><div class="column-cards">${game.incidents.filter(item => item.stage === stage).map(item => `<button draggable="true" data-ticket="${item.id}" class="ticket ${item.id === selected ? 'selected' : ''}" aria-label="Select ${item.id}: ${escape(caseFor(item).title)}"><div><span class="mono">${item.id}</span>${badge(item)}</div><h3>${escape(caseFor(item).title)}</h3><p>${escape(caseFor(item).service)}</p><footer><span>P${caseFor(item).priority}</span><span>${item.energy} ${icon('bolt')}</span></footer></button>`).join('') || '<div class="column-empty">Clear</div>'}</div></section>`).join('')}</div>
+    ${incidentContext()}<div class="two-col"><section class="panel tool-panel"><span class="eyebrow">NEXT BEST ACTION</span><h2>Route to the right lab.</h2><p>Collect telemetry in Diagnostics, perform CRR in Data Center, or debug BGP/DORA in Network Lab.</p><div class="button-row">${button(icon('terminal') + ' Diagnostic workbench', 'go-diagnostics', 'btn primary')}${button(icon('server') + ' Data center', 'go-hall', 'btn secondary')}${button(icon('network') + ' Network lab', 'go-network', 'btn secondary')}</div></section><section class="panel tool-panel"><span class="eyebrow">REPORT VALIDATION</span><h2>Duplicate or not a defect?</h2><p>Inspect service logs first. Link duplicates to a canonical incident; reject invalid reports with evidence.</p><label for="canonical">Canonical incident</label><select id="canonical">${game.incidents.filter(item => item.id !== selected).map(item => `<option value="${item.id}">${item.id} · ${escape(caseFor(item).title)}</option>`).join('')}</select><div class="button-row">${button('Link duplicate', 'duplicate', 'btn secondary')}${button('Reject invalid report', 'reject', 'btn secondary')}${button('Inspect service logs (1 energy)', 'inspect', 'text-btn', 'data-value="journal"')}</div></section></div>
     ${output ? `<pre class="inline-output">${escape(output)}</pre>` : ''}<section class="dispositions"><h3>Resolved dispositions</h3>${game.incidents.filter(item => ['Duplicate', 'Rejected'].includes(item.stage)).map(item => `<span class="status-tag">${item.id} / ${item.stage}${item.canonical ? ' → ' + escape(item.canonical) : ''}</span>`).join('') || '<span class="muted small">No duplicate or invalid reports dispositioned yet.</span>'}</section>`;
 }
 
 function diagnostics() {
   const item = selectedItem();
+  const rackName = item ? caseFor(item).rack.toLowerCase() : 'arena';
   return `${incidentPicker('diagnostics')}${incidentContext()}<div class="diagnostic-grid">
-    <section class="terminal-panel panel"><div class="terminal-title"><span class="terminal-dots"><i></i><i></i><i></i></span><span>ops@triage-arena:~ / simulated shell</span>${icon('terminal')}</div><div class="terminal-output"><div class="terminal-welcome">TRIAGE OS <span>v1.0</span><br><span class="terminal-muted">Read-only diagnostics. No commands run on your computer.</span></div>${item?.evidence.length ? item.evidence.map(key => `<div class="terminal-block"><p><b>oncall@${escape(caseFor(item).rack.toLowerCase())}</b><span>:~$</span> ${escape(({ journal: 'journalctl -u service --since shift-start', kernel: 'dmesg | grep -E "MCE|EDAC|AER"', bmc: 'ipmitool sel elist', optics: 'show interfaces transceiver detail' })[key])}</p><pre>${escape(caseFor(item).logs[key])}</pre></div>`).join('') : '<p class="terminal-muted">Select a diagnostic source below to collect your first evidence.</p>'}<p class="terminal-prompt">oncall@arena:~$ <span class="cursor">▍</span></p></div><div class="terminal-controls">${[['journal', 'Service logs', 'systemctl / journalctl'], ['kernel', 'Kernel & memory', 'MCE / EDAC / PCIe'], ['bmc', 'BMC event log', 'IPMI / SEL'], ['optics', 'Link telemetry', 'DOM / CRC counters']].map(([key, title, sub]) => `<button class="${item?.evidence.includes(key) ? 'collected' : ''}" data-action="inspect" data-value="${key}"><span>${item?.evidence.includes(key) ? icon('check') : icon('terminal')} ${title}</span><small>${sub} <b>${item?.evidence.includes(key) ? 'collected' : '1 energy'}</b></small></button>`).join('')}</div></section>
-    <section class="panel tool-panel hypothesis-panel"><span class="eyebrow">FAULT ISOLATION</span><h2>What does the evidence say?</h2><p>Correlate at least two sources, then commit to a fault domain. A guess is not a diagnosis.</p><div class="domain-options">${[['code', 'terminal', 'Code regression', 'A deployment or application defect.'], ['config', 'network', 'Configuration', 'A setting, route, or environment mismatch.'], ['hardware', 'server', 'Physical hardware', 'A component, connection, or power fault.']].map(([key, glyph, title, sub]) => `<button data-action="diagnose" data-value="${key}" class="domain-card ${item?.diagnosis === key ? 'chosen' : ''}">${icon(glyph)}<span><strong>${title}</strong><small>${sub}</small></span>${item?.diagnosis === key ? icon('check') : '<span class="radio-ring"></span>'}</button>`).join('')}</div><div class="callout">${icon('bolt')} Diagnosing costs 1 energy. Let the evidence narrow your search.</div><h3>Apply a mitigation <small>2 energy</small></h3><div class="button-stack">${button('Roll back release + stage null-guard fix', 'remedy', 'btn secondary', 'data-value="rollback"')}${button('Restore approved configuration', 'remedy', 'btn secondary', 'data-value="config"')}${button('Dispatch physical technician ' + icon('arrow'), 'go-hall', 'text-btn')}${button('Investigate network path ' + icon('arrow'), 'go-network', 'text-btn')}</div></section>
-    </div>`;
+    <section class="terminal-panel panel">
+      <div class="terminal-title"><span class="terminal-dots"><i></i><i></i><i></i></span><span>oncall@${escape(rackName)}:~ · interactive simulated CLI</span>${icon('terminal')}</div>
+      <div class="terminal-output" id="terminal-scroll">
+        <div class="terminal-welcome">TRIAGE OS <span>v2.0 Interactive Shell</span><br><span class="terminal-muted">Type commands below (try <code>help</code>, <code>journalctl</code>, <code>dmesg</code>, <code>ipmitool sel</code>, <code>show optics</code>, <code>hint</code>, <code>explain mce</code>) or click a source.</span></div>
+        ${item?.evidence.map(key => `<div class="terminal-block"><p><b>oncall@${escape(rackName)}</b><span>:~$</span> ${escape(({ journal: 'journalctl -u service --since shift-start', kernel: 'dmesg | grep -E "MCE|EDAC|AER"', bmc: 'ipmitool sel elist', optics: 'show interfaces transceiver detail' })[key])}</p><pre>${escape(caseFor(item).logs[key])}</pre></div>`).join('') || ''}
+        ${cliHistory.map(entry => `<div class="terminal-block"><p><b>oncall@${escape(rackName)}</b><span>:~$</span> ${escape(entry.cmd)}</p><pre class="${entry.ok ? '' : 'cli-err'}">${escape(entry.out)}</pre></div>`).join('')}
+      </div>
+      <form id="cli-form" class="cli-form" autocomplete="off">
+        <span class="cli-prompt">oncall@${escape(rackName)}:~$</span>
+        <label class="sr-only" for="cli-input">Simulated terminal command</label>
+        <input id="cli-input" type="text" placeholder="Type command (help, journalctl, dmesg, ipmitool sel, explain ecmp)...">
+        <button type="submit" class="cli-run">Run</button>
+      </form>
+      <div class="cli-chips">
+        ${['help', 'status', 'hint', 'explain mce', 'explain crr', 'explain ecmp'].map(cmd => `<button type="button" class="cli-chip" data-cli-chip="${cmd}">${cmd}</button>`).join('')}
+      </div>
+      <div class="terminal-controls">${[['journal', 'Service logs', 'systemctl / journalctl'], ['kernel', 'Kernel & memory', 'MCE / EDAC / PCIe'], ['bmc', 'BMC event log', 'IPMI / SEL'], ['optics', 'Link telemetry', 'DOM / CRC counters']].map(([key, title, sub]) => `<button class="${item?.evidence.includes(key) ? 'collected' : ''}" data-action="inspect" data-value="${key}"><span>${item?.evidence.includes(key) ? icon('check') : icon('terminal')} ${title}</span><small>${sub} <b>${item?.evidence.includes(key) ? 'collected' : '1 energy'}</b></small></button>`).join('')}</div>
+    </section>
+
+    <section class="panel tool-panel hypothesis-panel">
+      <span class="eyebrow">FAULT ISOLATION</span>
+      <h2>What does the evidence say?</h2>
+      <p>Correlate at least two independent sources, then commit to a fault domain.</p>
+      <div class="domain-options">${[['code', 'terminal', 'Code regression', 'A deployment or application defect.'], ['config', 'network', 'Configuration', 'A setting, route, or environment mismatch.'], ['hardware', 'server', 'Physical hardware', 'A component, connection, or power fault.']].map(([key, glyph, title, sub]) => `<button data-action="diagnose" data-value="${key}" class="domain-card ${item?.diagnosis === key ? 'chosen' : ''}">${icon(glyph)}<span><strong>${title}</strong><small>${sub}</small></span>${item?.diagnosis === key ? icon('check') : '<span class="radio-ring"></span>'}</button>`).join('')}</div>
+      <div class="callout">${icon('bolt')} Diagnosing costs 1 energy. Let the evidence narrow your search.</div>
+      <h3>Apply a mitigation <small>2 energy</small></h3>
+      <div class="button-stack">${button('Roll back release + stage null-guard fix', 'remedy', 'btn secondary', 'data-value="rollback"')}${button('Restore approved configuration', 'remedy', 'btn secondary', 'data-value="config"')}${button('Dispatch physical technician ' + icon('arrow'), 'go-hall', 'text-btn')}${button('Investigate network path ' + icon('arrow'), 'go-network', 'text-btn')}</div>
+    </section>
+  </div>`;
 }
 
 function hall() {
   const item = selectedItem();
-  return `${incidentPicker('hall')}${incidentContext()}<div class="hall-grid"><section class="panel hall-preview"><div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE / HALL ${rankFor(game.xp).hall}</span><h2>Follow the blinking light.</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>${mapMarkup(true)}<div class="map-bottom"><span>${icon('person')} Click an alerted rack to investigate.</span><span>A/B FEEDS <i class="legend-dot green"></i></span></div></section>
-    <section class="panel tool-panel maintenance-panel"><span class="eyebrow">TECHNICIAN DISPATCH</span><h2>Smallest effective repair.</h2><p>First isolate hardware at Diagnostics. Each dispatch costs 2 energy. Replacements also spend budget.</p><div class="budget-meter"><span>SHIFT HARDWARE BUDGET</span><strong>${money(game.budget)}</strong><small>${money(game.spent)} spent · ${money(game.avoided)} avoided</small></div>
-      <label for="component">Target component</label><select id="component">${[['optic', 'Optic / LC connector ($300 replacement)'], ['ram', 'RAM / DIMM ($450 replacement)'], ['pcie', 'PCIe accelerator ($1,200 replacement)'], ['mainboard', 'Motherboard ($2,400 replacement)']].map(([key, title]) => `<option value="${key}" ${component === key ? 'selected' : ''}>${title}</option>`).join('')}</select>
+  return `${incidentPicker('hall')}${incidentContext()}<div class="hall-grid">
+    <div class="hall-left-col">
+      <section class="panel hall-preview">
+        <div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE · HALL ${rankFor(game.xp).hall}</span><h2>Click any rack to inspect</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>
+        <div class="map-scene full-map">${floorMapMarkup(game, item, null, false)}</div>
+      </section>
+      <section class="panel cutaway-panel">${rackCutawayMarkup(item, component)}</section>
+    </div>
+
+    <section class="panel tool-panel maintenance-panel">
+      <span class="eyebrow">TECHNICIAN DISPATCH (CRR)</span>
+      <h2>Smallest effective repair.</h2>
+      <p>Isolate hardware at Diagnostics first. Click a module in the 12U cutaway or pick below. Each dispatch costs 2 energy.</p>
+      <div class="budget-meter"><span>SHIFT HARDWARE BUDGET</span><strong>${money(game.budget)}</strong><small>${money(game.spent)} spent · ${money(game.avoided)} avoided</small></div>
+      <label for="component">Target component</label>
+      <select id="component">${[['optic', 'Optic / LC connector ($300 replacement)'], ['ram', 'RAM / DIMM ($450 replacement)'], ['pcie', 'PCIe accelerator ($1,200 replacement)'], ['mainboard', 'Motherboard ($2,400 replacement)']].map(([key, title]) => `<option value="${key}" ${component === key ? 'selected' : ''}>${title}</option>`).join('')}</select>
       <div class="crr-steps">${[['clean', '01', 'Clean / inspect'], ['reseat', '02', 'Reseat'], ['replace', '03', 'Replace']].map(([step, num, text]) => `<button data-action="hardware" data-value="${step}" class="${item?.steps.includes(step) ? 'done' : ''}"><span>${item?.steps.includes(step) ? icon('check') : num}</span><strong>${text}</strong>${icon('arrow')}</button>`).join('')}</div>
-      <div class="safety-note">${icon('shield')} Simulated approved maintenance only. Real work requires site SOPs, qualified staff, ESD controls, and safe isolation.</div>
-    </section></div>
-    <section class="panel power-panel"><div><span class="eyebrow">POWER REDUNDANCY</span><h2>Two feeds. No single point of failure.</h2><p>Preserve the healthy path while qualified facilities staff restores the failed input.</p></div><div class="power-feeds"><div class="feed ${item?.feedA ? 'healthy' : 'failed'}">${icon('bolt')}<span>FEED A<strong>${item?.feedA ? 'Available' : 'Input lost'}</strong></span></div><div class="feed ${item?.feedB ? 'healthy' : 'failed'}">${icon('bolt')}<span>FEED B<strong>${item?.feedB ? 'Available' : 'Input lost'}</strong></span></div></div><div class="button-stack">${button('Dispatch: restore feed A', 'feed', 'btn primary', 'data-value="restore-a"')}${button('Test: disconnect feed B', 'feed', 'text-btn danger', 'data-value="disconnect-b"')}</div></section>`;
+      <div class="power-inline">
+        <span class="eyebrow">A/B POWER REDUNDANCY</span>
+        <div class="power-feeds">
+          <div class="feed ${item?.feedA ? 'healthy' : 'failed'}">${icon('bolt')}<span>FEED A<strong>${item?.feedA ? 'Online' : 'Input lost'}</strong></span></div>
+          <div class="feed ${item?.feedB ? 'healthy' : 'failed'}">${icon('bolt')}<span>FEED B<strong>${item?.feedB ? 'Online' : 'Input lost'}</strong></span></div>
+        </div>
+        <div class="button-stack">${button('Dispatch: restore feed A', 'feed', 'btn primary', 'data-value="restore-a"')}${button('Test: disconnect feed B', 'feed', 'text-btn danger', 'data-value="disconnect-b"')}</div>
+      </div>
+      <div class="safety-note">${icon('shield')} Simulated maintenance only. Real hardware &amp; electrical work requires SOPs, ESD controls, and qualified staff.</div>
+    </section>
+  </div>`;
 }
 
 function matrix() {
@@ -274,21 +404,48 @@ function matrix() {
 function network() {
   const item = selectedItem();
   const net = item?.network;
-  return `${incidentPicker('network')}${incidentContext()}<div class="two-col"><section class="panel tool-panel fabric-panel"><span class="eyebrow">PACKET ROUTE PUZZLE</span><h2>Restore the leaf-spine fabric.</h2><p>Withdraw the black hole. Repair the link. Advertise only healthy paths. Each operation costs 1 energy.</p>
-    <div class="fabric-diagram"><svg viewBox="0 0 500 210" role="img" aria-label="Two leaves connected to spine A and spine B. Spine B has a failed uplink until repaired."><path d="M125 155 160 55 370 155M125 155 340 55 370 155" fill="none" stroke="#c6d9db" stroke-width="3"/><path d="m125 155 35-100 210 100" fill="none" stroke="#0aab8f" stroke-width="2.5" stroke-dasharray="6 5" class="flow-line"/><path d="m125 155 215-100 30 100" fill="none" stroke="${net?.link ? '#0aab8f' : '#ed9950'}" stroke-width="2.5" stroke-dasharray="${net?.link ? '6 5' : '4 6'}" class="${net?.link ? 'flow-line' : ''}"/><rect x="102" y="25" width="116" height="46" rx="9" fill="#e1f4ef" stroke="#86ccbd"/><rect x="282" y="25" width="116" height="46" rx="9" fill="${net?.link ? '#e1f4ef' : '#fff1df'}" stroke="${net?.link ? '#86ccbd' : '#e5b47c'}"/><rect x="70" y="145" width="110" height="42" rx="8" fill="#edf1f4" stroke="#ccd6df"/><rect x="315" y="145" width="110" height="42" rx="8" fill="#edf1f4" stroke="#ccd6df"/><g text-anchor="middle" fill="#28444e" font-size="12" font-weight="600"><text x="160" y="53">SPINE A ✓</text><text x="340" y="53">SPINE B ${net?.link ? '✓' : '!'}</text><text x="125" y="171">LEAF 01</text><text x="370" y="171">LEAF 02</text></g></svg></div>
-    <div class="network-state"><span><i class="tiny-dot"></i> A: ADVERTISED / HEALTHY</span><span class="${net?.pathB && !net?.link ? 'warning-text' : ''}">B: ${net?.pathB ? 'ADVERTISED' : 'WITHDRAWN'} / ${net?.link ? 'HEALTHY' : 'LINK DOWN'}</span></div><div class="button-row">${button('1. Withdraw B', 'network', 'btn secondary', 'data-value="withdraw"')}${button('2. Repair + test uplink', 'network', 'btn secondary', 'data-value="repair-link"')}${button('3. Advertise B', 'network', 'btn secondary', 'data-value="advertise"')}</div>${button('Probe both ECMP paths ' + icon('arrow'), 'network', 'btn primary', 'data-value="test"')}</section>
-    <section class="panel tool-panel boot-panel"><span class="eyebrow">PROVISIONING PUZZLE</span><h2>From bare metal to first boot.</h2><p>A working lease is only the first chapter. Resolve the whole boot chain. Each operation costs 1 energy.</p><div class="boot-step"><span class="step-number">01</span><div><h3>Reach the right subnet</h3><p>Provisioning is on VLAN 120.</p>${button(net?.relay ? icon('check') + ' Relay: VLAN 120' : 'Correct DHCP relay (110 → 120)', 'network', 'btn secondary', `data-value="relay" ${net?.relay ? 'disabled' : ''}`)}</div></div>
-    <div class="boot-step"><span class="step-number">02</span><div><h3>Complete DORA in order</h3><div class="dora-chain">${['Discover', 'Offer', 'Request', 'Acknowledge'].map(packet => button(`${net?.dora.includes(packet) ? icon('check') : ''}${packet}`, 'network', `dora-packet ${net?.dora.includes(packet) ? 'done' : ''}`, `data-value="${packet}" ${net?.dora.includes(packet) ? 'disabled' : ''}`)).join('')}</div></div></div>
-    <div class="boot-step"><span class="step-number">03</span><div><h3>Finish the boot chain</h3><div class="button-row">${button(net?.pxe ? icon('check') + ' PXE ready' : 'Set PXE boot filename', 'network', 'btn secondary', `data-value="pxe" ${net?.pxe ? 'disabled' : ''}`)}${button(net?.dns ? icon('check') + ' DNS ready' : 'Restore DNS resolver', 'network', 'btn secondary', `data-value="dns" ${net?.dns ? 'disabled' : ''}`)}</div></div></div>${button('Run end-to-end boot probe ' + icon('arrow'), 'network', 'btn primary', 'data-value="test"')}</section></div><div class="callout spaced">${icon('terminal')} Start with the workbench to isolate the fault. These are isolated training networks, not live infrastructure.</div>`;
+  const blackhole = net?.pathB && !net?.link;
+  return `${incidentPicker('network')}${incidentContext()}<div class="two-col">
+    <section class="panel tool-panel fabric-panel">
+      <span class="eyebrow">LIVE ECMP PACKET SIMULATOR</span>
+      <h2>Restore the leaf-spine fabric.</h2>
+      <p>Watch live packets route across Spine A and Spine B. Withdraw the black hole before repairing the physical link.</p>
+      <div class="fabric-diagram"><svg viewBox="0 0 500 220" role="img" aria-label="Animated leaf-spine ECMP routing diagram">
+        <path id="route-a" d="M125 165 L160 55 L370 165" fill="none" stroke="#0aab8f" stroke-width="3" stroke-dasharray="6 5" class="flow-line"/>
+        <path id="route-b" d="M125 165 L340 55 L370 165" fill="none" stroke="${net?.link ? '#0aab8f' : blackhole ? '#ef5350' : '#94a3b8'}" stroke-width="3" stroke-dasharray="${net?.link ? '6 5' : '4 6'}" class="${net?.link || blackhole ? 'flow-line' : ''}"/>
+        <circle r="5" fill="#10b981"><animateMotion dur="2.2s" repeatCount="indefinite" path="M125 165 L160 55 L370 165"/></circle>
+        ${net?.link && net?.pathB ? '<circle r="5" fill="#10b981"><animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite" path="M125 165 L340 55 L370 165"/></circle>' : ''}
+        ${blackhole ? '<circle r="5" fill="#ef5350"><animateMotion dur="1.6s" repeatCount="indefinite" path="M125 165 L340 55"/></circle><text x="340" y="102" text-anchor="middle" fill="#ef5350" font-size="9" font-weight="700">PACKETS DROPPING!</text>' : ''}
+        <rect x="102" y="25" width="116" height="46" rx="9" fill="#e1f4ef" stroke="#45b39d" stroke-width="1.5"/>
+        <rect x="282" y="25" width="116" height="46" rx="9" fill="${net?.link ? '#e1f4ef' : '#fff1df'}" stroke="${net?.link ? '#45b39d' : '#e59866'}" stroke-width="1.5"/>
+        <rect x="70" y="150" width="110" height="42" rx="8" fill="#edf1f4" stroke="#94a3b8"/>
+        <rect x="315" y="150" width="110" height="42" rx="8" fill="#edf1f4" stroke="#94a3b8"/>
+        <g text-anchor="middle" fill="#1c3540" font-size="11.5" font-weight="700"><text x="160" y="53">SPINE A ✓</text><text x="340" y="53">SPINE B ${net?.link ? '✓' : '!'}</text><text x="125" y="176">LEAF 01</text><text x="370" y="176">LEAF 02</text></g>
+      </svg></div>
+      <div class="network-state"><span><i class="tiny-dot"></i> A: ADVERTISED / HEALTHY</span><span class="${blackhole ? 'warning-text' : ''}">B: ${net?.pathB ? 'ADVERTISED' : 'WITHDRAWN'} / ${net?.link ? 'HEALTHY' : 'LINK DOWN'}</span></div>
+      <div class="button-row">${button('1. Withdraw B', 'network', 'btn secondary', 'data-value="withdraw"')}${button('2. Repair + test uplink', 'network', 'btn secondary', 'data-value="repair-link"')}${button('3. Advertise B', 'network', 'btn secondary', 'data-value="advertise"')}</div>
+      ${button('Probe both ECMP paths ' + icon('arrow'), 'network', 'btn primary', 'data-value="test"')}
+    </section>
+
+    <section class="panel tool-panel boot-panel">
+      <span class="eyebrow">DHCP DORA + PXE + DNS PUZZLE</span>
+      <h2>From bare metal to first boot.</h2>
+      <p>Fix the VLAN relay, replay the four-packet DORA handshake in exact order, then restore PXE and DNS.</p>
+      <div class="boot-step"><span class="step-number">01</span><div><h3>Reach the provisioning subnet</h3><p>Bare-metal provisioning lives on VLAN 120.</p>${button(net?.relay ? icon('check') + ' Relay: VLAN 120' : 'Correct DHCP relay (110 → 120)', 'network', 'btn secondary', `data-value="relay" ${net?.relay ? 'disabled' : ''}`)}</div></div>
+      <div class="boot-step"><span class="step-number">02</span><div><h3>Complete DORA in order (${net?.dora.length || 0}/4)</h3><div class="dora-chain">${['Discover', 'Offer', 'Request', 'Acknowledge'].map(packet => button(`${net?.dora.includes(packet) ? icon('check') : ''}${packet}`, 'network', `dora-packet ${net?.dora.includes(packet) ? 'done' : ''}`, `data-value="${packet}" ${net?.dora.includes(packet) ? 'disabled' : ''}`)).join('')}</div></div></div>
+      <div class="boot-step"><span class="step-number">03</span><div><h3>Finish the boot chain</h3><div class="button-row">${button(net?.pxe ? icon('check') + ' PXE ready' : 'Set PXE boot filename', 'network', 'btn secondary', `data-value="pxe" ${net?.pxe ? 'disabled' : ''}`)}${button(net?.dns ? icon('check') + ' DNS ready' : 'Restore DNS resolver', 'network', 'btn secondary', `data-value="dns" ${net?.dns ? 'disabled' : ''}`)}</div></div></div>
+      ${button('Run end-to-end boot probe ' + icon('arrow'), 'network', 'btn primary', 'data-value="test"')}
+    </section>
+  </div>`;
 }
 
 function guide() {
-  return `<div class="guide-layout"><section class="panel guide-intro"><span class="eyebrow">THE ENGINEER'S HANDBOOK</span><h2>Learn the why.<br>Practice the how.</h2><p>Every scenario is a small lesson in reducing uncertainty. Read a runbook, test a hypothesis, and carry the learning into the next shift.</p><div class="guide-stats"><span><strong>5</strong> learning systems</span><span><strong>10</strong> incident patterns</span><span><strong>3</strong> career ranks</span></div><h3>Your career ladder</h3>${RANKS.map((rank, index) => `<div class="rank-row ${game.xp >= rank.xp ? 'earned' : ''}"><span>${game.xp >= rank.xp ? icon('check') : '0' + (index + 1)}</span><div><strong>${rank.name}</strong><small>${rank.xp.toLocaleString()} XP / ${rank.unlock}</small></div></div>`).join('')}${button('Read postmortem journal ' + icon('arrow'), 'journal', 'btn secondary')}<hr><p class="small">Data stays in this browser. No sign-in, tracking, paid services, or real shell access.</p>${button('Reset career & local save', 'reset', 'text-btn danger')}</section><section class="guide-lessons">${GUIDE.map(([title, text], index) => `<details class="panel lesson" ${index === 0 ? 'open' : ''}><summary><span>${String(index + 1).padStart(2, '0')}</span><h3>${title}</h3><b>+</b></summary><p>${escape(text)}</p></details>`).join('')}</section></div>`;
+  return academyMarkup(game, academyState, icon, button);
 }
 
 function showSummary() {
   const data = metrics(game);
-  dialog(`Shift ${game.shift} handed over.`, `<p class="debrief-text">The best engineers don't just restore service. They leave the next shift a better system.</p><div class="summary-stats"><div><strong>${data.resolved}/${game.incidents.length}</strong><span>reports resolved</span></div><div><strong>${data.mttr}m</strong><span>mean resolution</span></div><div><strong>${data.sla}%</strong><span>SLA compliance</span></div><div><strong>${data.uptime}%</strong><span>service uptime</span></div><div><strong>${money(game.avoided)}</strong><span>replacement cost avoided</span></div><div><strong>${game.xp}</strong><span>career XP</span></div></div><div class="callout">${icon('flag')} ${rankFor(game.xp).name} / Hall ${rankFor(game.xp).hall} access</div><p class="small muted">${metrics(game).open} unresolved reports and ${game.schedule.length} not-yet-arrived reports are recorded in the handover. SLA scoring includes unresolved arrived reports. This simulation's uptime tracks critical-service outage minutes, not a production availability SLI.</p>`, button('Review the shift', 'close-modal', 'btn secondary') + button('Prepare next shift ' + icon('arrow'), 'next', 'btn primary'));
+  dialog(`Shift ${game.shift} handed over.`, `<p class="debrief-text">The best engineers don't just restore service. They leave the next shift a better system.</p><div class="summary-stats"><div><strong>${data.resolved}/${game.incidents.length}</strong><span>reports resolved</span></div><div><strong>${data.mttr}m</strong><span>mean resolution</span></div><div><strong>${data.sla}%</strong><span>SLA compliance</span></div><div><strong>${data.uptime}%</strong><span>service uptime</span></div><div><strong>${money(game.avoided)}</strong><span>replacement cost avoided</span></div><div><strong>${game.xp}</strong><span>career XP</span></div></div><div class="callout">${icon('flag')} ${rankFor(game.xp).name} / Hall ${rankFor(game.xp).hall} access</div><p class="small muted">${metrics(game).open} unresolved reports and ${game.schedule.length} not-yet-arrived reports are recorded in the handover.</p>`, button('Review the shift', 'close-modal', 'btn secondary') + button('Prepare next shift ' + icon('arrow'), 'next', 'btn primary'));
 }
 
 function navigate(next) {
@@ -309,29 +466,91 @@ function selectIncident(id, route = true) {
   else render();
 }
 
+function handleCliCommand(raw) {
+  const res = runCli(game, selectedItem()?.id, raw);
+  cliHistory.push({ cmd: raw, out: res.output || res.message, ok: res.ok });
+  cliHistory = cliHistory.slice(-14);
+  if (res.debrief) feedback(res);
+  else {
+    playSfx(res.ok ? 'click' : 'warn');
+    save();
+    render();
+    const box = $('#terminal-scroll');
+    if (box) box.scrollTop = box.scrollHeight;
+    $('#cli-input')?.focus();
+  }
+}
+
 document.addEventListener('click', event => {
   const nav = event.target.closest('[data-view]');
-  if (nav) { event.preventDefault(); navigate(nav.dataset.view); return; }
+  if (nav) { event.preventDefault(); playSfx('click'); navigate(nav.dataset.view); return; }
+  const station = event.target.closest('[data-station]');
+  if (station) { playSfx('click'); navigate(station.dataset.station); return; }
   const incident = event.target.closest('[data-incident], [data-ticket]');
-  if (incident) { selectIncident(incident.dataset.incident || incident.dataset.ticket, !!incident.dataset.incident); return; }
+  if (incident) { playSfx('click'); selectIncident(incident.dataset.incident || incident.dataset.ticket, !!incident.dataset.incident); return; }
+  const pickComp = event.target.closest('[data-pick-comp]');
+  if (pickComp) { playSfx('click'); component = pickComp.dataset.pickComp; render(); toast(`Selected ${component.toUpperCase()} for CRR maintenance.`); return; }
   const rack = event.target.closest('[data-rack]');
   if (rack) {
     const item = game.incidents.find(entry => caseFor(entry).rack === rack.dataset.rack && !finished(entry));
-    if (item) { selected = item.id; component = caseFor(item).component || 'optic'; navigate('hall'); }
+    if (item) { playSfx('click'); selected = item.id; component = caseFor(item).component || 'optic'; navigate('hall'); }
     else toast(`Rack ${rack.dataset.rack}: no active alerts. Healthy infrastructure is a good thing.`);
     return;
   }
+  const academyTab = event.target.closest('[data-academy-tab]');
+  if (academyTab) { playSfx('click'); academyState.tab = academyTab.dataset.academyTab; render(); return; }
+  const glossaryCat = event.target.closest('[data-glossary-cat]');
+  if (glossaryCat) { playSfx('click'); academyState.glossaryCategory = glossaryCat.dataset.glossaryCat; render(); return; }
+  const quizBtn = event.target.closest('[data-quiz-answer]');
+  if (quizBtn) {
+    const res = command(game, null, 'quiz-answer', { quizId: quizBtn.dataset.quizAnswer, choice: Number(quizBtn.dataset.choice) });
+    academyState.quizFeedback[quizBtn.dataset.quizAnswer] = res;
+    playSfx(res.ok ? 'success' : 'warn');
+    save(); render(); toast(res.message, !res.ok);
+    return;
+  }
+  const lessonBtn = event.target.closest('[data-lesson-check]');
+  if (lessonBtn) {
+    const res = command(game, null, 'lesson-check', { lessonId: lessonBtn.dataset.lessonCheck, choice: Number(lessonBtn.dataset.choice) });
+    academyState.lessonFeedback[lessonBtn.dataset.lessonCheck] = res;
+    playSfx(res.ok ? 'success' : 'warn');
+    save(); render(); toast(res.message, !res.ok);
+    return;
+  }
+  const cliChip = event.target.closest('[data-cli-chip]');
+  if (cliChip) { handleCliCommand(cliChip.dataset.cliChip); return; }
+
+  // Click-to-walk on the isometric data center floor
+  if (view === 'overview' && event.target.closest('.walkable-map') && !event.target.closest('[data-rack], [data-station]')) {
+    const svg = $('.walkable-map');
+    const pt = svg.createSVGPoint();
+    pt.x = event.clientX; pt.y = event.clientY;
+    const mapped = pt.matrixTransform(svg.getScreenCTM().inverse());
+    player.tx = Math.max(70, Math.min(780, mapped.x));
+    player.ty = Math.max(90, Math.min(410, mapped.y));
+    playSfx('step');
+    return;
+  }
+
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const { action, value } = target.dataset;
   if (action === 'close-modal') { $('#modal').close(); return; }
-  if (action.startsWith('go-')) { navigate(action.slice(3)); return; }
+  if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
+  if (action === 'sound') { toggleMute(); render(); return; }
+  if (action === 'fullscreen') { toggleFullscreen(); return; }
+  if (action === 'coach-hint') {
+    const hint = getHint(game, selectedItem()?.id);
+    dialog('SRE Coach Hint', `<p class="debrief-text">${escape(hint)}</p><div class="callout">${icon('bulb')} Hints are free and teach the methodology step by step.</div>`);
+    return;
+  }
+  if (action.startsWith('go-')) { playSfx('click'); navigate(action.slice(3)); return; }
   if (action === 'briefing') {
-    dialog('Your watch starts now.', `<p class="debrief-text">Welcome to the hybrid cloud, engineer. You have a four-hour simulated shift and a queue that won't stay quiet.</p><div class="briefing-list"><p>${icon('clock')} <span><strong>1 second = 1 simulated minute.</strong> Pause whenever you need. Background tabs freeze automatically.</span></p><p>${icon('bolt')} <span><strong>12 energy per incident.</strong> Inspect logs, isolate a fault domain, and apply a small, evidence-led fix.</span></p><p>${icon('board')} <span><strong>Own the lifecycle.</strong> New → Assigned → Open → Fixed → Retest → Closed. A fix needs verification.</span></p><p>${icon('flag')} <span><strong>Learn by doing.</strong> Close reports and train in the Severity lab to unlock bigger halls.</span></p></div>`, button("Let's take the watch " + icon('arrow'), 'start', 'btn primary'));
+    dialog('Your watch starts now.', `<p class="debrief-text">Welcome to the hyperscale data hall, engineer. Walk the floor, inspect live logs, and resolve incidents before SLAs expire.</p><div class="briefing-list"><p>${icon('clock')} <span><strong>1 second = 1 simulated minute.</strong> Pause anytime with Space.</span></p><p>${icon('bolt')} <span><strong>Walk or quick-jump.</strong> Use WASD/Arrows or click racks &amp; stations on the floor, or keys 1–7.</span></p><p>${icon('terminal')} <span><strong>Real interactive CLI.</strong> Type commands like <code>journalctl</code>, <code>dmesg</code>, <code>ipmitool sel</code>, or click quick buttons.</span></p><p>${icon('book')} <span><strong>Learn &amp; level up.</strong> Close tickets, ace Severity Lab rounds, and pass SRE Academy quizzes to unlock 12- and 16-rack halls!</span></p></div>`, button("Let's take the watch " + icon('arrow'), 'start', 'btn primary'));
     return;
   }
   if (action === 'how-to') {
-    dialog('A quick on-call orientation.', `<div class="briefing-list"><p>${icon('play')} <span><strong>Start a shift</strong> from Mission control. Take ownership of a ticket, then begin investigation.</span></p><p>${icon('terminal')} <span><strong>Collect two evidence sources</strong> in Diagnostics and choose code, configuration, or hardware.</span></p><p>${icon('server')} <span><strong>Apply the right remedy</strong> at the workbench, in the data center, or in the network lab.</span></p><p>${icon('check')} <span><strong>Retest and close</strong> to earn XP. Practice Severity lab rounds while watching the queue.</span></p></div><div class="callout">${icon('help')} Keyboard: 1–7 changes workspace. Space pauses or resumes. All drag actions have button alternatives. The field guide has the full rubric and safety notes.</div>`);
+    dialog('How to play Triage ARENA', `<div class="briefing-list"><p>${icon('play')} <span><strong>Walk the Floor:</strong> Use WASD/Arrows or click anywhere on the data hall. Press <strong>E</strong> near any glowing rack or station to inspect.</span></p><p>${icon('terminal')} <span><strong>Diagnose with Evidence:</strong> Collect 2 independent logs via CLI or buttons, then commit to Code, Config, or Hardware.</span></p><p>${icon('server')} <span><strong>Fix &amp; Verify:</strong> Use CRR (Clean → Reseat → Replace) on the 12U rack cutaway, repair ECMP/DORA in Network Lab, then Retest &amp; Close.</span></p><p>${icon('book')} <span><strong>SRE Academy:</strong> Study lessons, take +15 XP certification quizzes, and search the 24-term glossary anytime!</span></p></div><div class="callout">${icon('help')} Shortcuts: 1–7 switch stations · Space pause · Esc return to floor · F fullscreen.</div>`);
     return;
   }
   if (action === 'rubric') { dialog('Severity measures impact. Priority measures urgency.', `<p class="debrief-text">${escape(GUIDE[2][1])}</p>`); return; }
@@ -340,11 +559,12 @@ document.addEventListener('click', event => {
     return;
   }
   if (action === 'summary') { showSummary(); return; }
-  if (action === 'end-confirm') { dialog('Hand over the shift early?', `<p class="debrief-text">Unresolved arrived reports count against SLA compliance. You can still review the shift and keep all earned career XP.</p>`, button('Keep working', 'close-modal', 'btn secondary') + button('End shift', 'end', 'btn primary')); return; }
-  if (action === 'reset') { dialog('Start a fresh career?', '<p class="debrief-text">This clears the saved shift, XP, and journal in this browser. This cannot be undone.</p>', button('Keep my career', 'close-modal', 'btn secondary') + button('Reset career', 'reset-confirm', 'btn danger-btn')); return; }
+  if (action === 'end-confirm') { dialog('Hand over the shift early?', `<p class="debrief-text">Unresolved arrived reports count against SLA compliance. You keep all earned career XP.</p>`, button('Keep working', 'close-modal', 'btn secondary') + button('End shift', 'end', 'btn primary')); return; }
+  if (action === 'reset') { dialog('Start a fresh career?', '<p class="debrief-text">This clears the saved shift, XP, academy progress, and journal in this browser. This cannot be undone.</p>', button('Keep my career', 'close-modal', 'btn secondary') + button('Reset career', 'reset-confirm', 'btn danger-btn')); return; }
   if (action === 'reset-confirm') {
     try { localStorage.removeItem(STORAGE); } catch (error) { toast('Cannot clear storage: ' + error.message, true); return; }
-    game = newGame(); selected = 'INC-1001'; bootError = ''; saveError = ''; view = 'overview';
+    game = newGame(); selected = 'INC-1001'; bootError = ''; saveError = ''; view = 'overview'; cliHistory = [];
+    academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
     $('#modal').close(); save(); render(); toast('A fresh career. Same steady hands.');
     return;
   }
@@ -359,20 +579,37 @@ document.addEventListener('click', event => {
   if (action === 'duplicate') { act('dispose', { type: 'duplicate', canonical: $('#canonical')?.value }); return; }
   if (action === 'reject') { act('dispose', { type: 'reject' }); return; }
   if (['start', 'next', 'end'].includes(action)) $('#modal').close();
-  if (action === 'next') { selected = 'INC-1001'; view = 'overview'; output = ''; }
+  if (action === 'next') { selected = 'INC-1001'; view = 'overview'; output = ''; cliHistory = []; }
   act(action, value);
+});
+
+document.addEventListener('input', event => {
+  if (event.target.id === 'glossary-search') {
+    academyState.glossaryQuery = event.target.value;
+    render();
+    const input = $('#glossary-search');
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  }
 });
 
 document.addEventListener('change', event => {
   if (event.target.id === 'incident-picker') selectIncident(event.target.value, false);
-  if (event.target.id === 'component') component = event.target.value;
+  if (event.target.id === 'component') { component = event.target.value; render(); }
 });
+
 document.addEventListener('submit', event => {
-  if (event.target.id !== 'rating-form') return;
-  event.preventDefault();
-  const data = new FormData(event.target);
-  act('matrix-answer', { severity: Number(data.get('severity')), priority: Number(data.get('priority')) });
+  if (event.target.id === 'rating-form') {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    act('matrix-answer', { severity: Number(data.get('severity')), priority: Number(data.get('priority')) });
+  } else if (event.target.id === 'cli-form') {
+    event.preventDefault();
+    const input = $('#cli-input');
+    const cmd = input?.value.trim();
+    if (cmd) { input.value = ''; handleCliCommand(cmd); }
+  }
 });
+
 document.addEventListener('dragstart', event => {
   const ticket = event.target.closest('[data-ticket]');
   if (ticket) { event.dataTransfer.setData('text/plain', ticket.dataset.ticket); event.dataTransfer.effectAllowed = 'move'; }
@@ -389,17 +626,71 @@ document.addEventListener('drop', event => {
   selected = id;
   act('move', column.dataset.stage);
 });
+
 document.addEventListener('keydown', event => {
-  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SUMMARY'].includes(event.target.tagName) || $('#modal').open) return;
-  const rack = event.target.closest('[data-rack]');
+  const inInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName);
+  if (inInput || $('#modal').open) return;
+  const k = event.key.toLowerCase();
+  if (view === 'overview' && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+    event.preventDefault();
+    keys.add(k);
+    return;
+  }
+  if (k === 'e' && view === 'overview') {
+    const near = nearestInteractable(game, player);
+    if (near) {
+      playSfx('click');
+      if (near.type === 'station') navigate(near.id);
+      else {
+        const item = game.incidents.find(entry => caseFor(entry).rack === near.id && !finished(entry));
+        if (item) { selected = item.id; component = caseFor(item).component || 'optic'; navigate('hall'); }
+        else toast(`Rack ${near.id}: all telemetry nominal.`);
+      }
+    }
+    return;
+  }
+  if (event.key === 'Escape' && view !== 'overview') { navigate('overview'); return; }
+  if (k === 'f' && !event.ctrlKey && !event.metaKey) { toggleFullscreen(); return; }
+  if (['BUTTON', 'SUMMARY'].includes(event.target.tagName)) return;
+  const rack = event.target.closest('[data-rack], [data-station], [data-pick-comp]');
   if (rack && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); rack.dispatchEvent(new MouseEvent('click', { bubbles: true })); return; }
   if (event.key >= '1' && event.key <= '7') navigate(navs[Number(event.key) - 1][0]);
   if (event.code === 'Space') { event.preventDefault(); act('pause'); }
 });
+
+document.addEventListener('keyup', event => { keys.delete(event.key.toLowerCase()); });
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.phase === 'running' && !game.paused) { game.paused = true; save(); render(); }
 });
 window.addEventListener('beforeunload', save);
+
+function movementLoop() {
+  if (view === 'overview' && !$('#modal').open) {
+    let dx = 0, dy = 0;
+    if (keys.has('w') || keys.has('arrowup')) dy -= 4;
+    if (keys.has('s') || keys.has('arrowdown')) dy += 4;
+    if (keys.has('a') || keys.has('arrowleft')) dx -= 4;
+    if (keys.has('d') || keys.has('arrowright')) dx += 4;
+    if (dx || dy) {
+      player.x = Math.max(70, Math.min(780, player.x + dx));
+      player.y = Math.max(90, Math.min(410, player.y + dy));
+      player.tx = player.x; player.ty = player.y;
+      syncAvatar();
+    } else if (Math.hypot(player.tx - player.x, player.ty - player.y) > 2) {
+      player.x += (player.tx - player.x) * 0.14;
+      player.y += (player.ty - player.y) * 0.14;
+      syncAvatar();
+    }
+  }
+  requestAnimationFrame(movementLoop);
+}
+
+function syncAvatar() {
+  const avatar = $('#player-avatar');
+  if (avatar) avatar.setAttribute('transform', `translate(${player.x.toFixed(1)} ${player.y.toFixed(1)})`);
+}
+requestAnimationFrame(movementLoop);
 
 function updateClock() {
   const clock = $('[data-clock]');
@@ -411,11 +702,9 @@ function updateClock() {
     const item = game.incidents.find(entry => entry.id === element.dataset.sla);
     if (!item) return;
     const left = Math.max(0, caseFor(item).sla - (game.tick - item.at));
-    element.textContent = item.breached ? 'BREACHED' : left + ' min';
+    element.textContent = item.breached ? 'BREACHED' : left + (view === 'overview' ? 'm' : ' min');
     element.classList.toggle('overdue', item.breached);
   });
-  if ($('[data-shift-progress]')) $('[data-shift-progress]').textContent = `${Math.round(game.tick / SHIFT_LENGTH * 100)}%`;
-  if ($('[data-timebar]')) $('[data-timebar]').style.width = `${game.tick / SHIFT_LENGTH * 100}%`;
   if ($('[data-matrix-time]')) $('[data-matrix-time]').textContent = game.matrix.remaining;
 }
 
@@ -426,13 +715,12 @@ setInterval(() => {
   const breaches = game.incidents.filter(item => item.breached).length;
   advance(game);
   save();
-  if (game.phase === 'ended') { render(); showSummary(); }
-  else if (active && !game.matrix.active) { render(); const entry = game.debriefs[0]; dialog(entry.title, `<p class="debrief-text">${escape(entry.explanation)}</p>`); }
+  if (game.phase === 'ended') { playSfx('levelup'); render(); showSummary(); }
+  else if (active && !game.matrix.active) { playSfx('warn'); render(); const entry = game.debriefs[0]; dialog(entry.title, `<p class="debrief-text">${escape(entry.explanation)}</p>`); }
   else if (count !== game.incidents.length || breaches !== game.incidents.filter(item => item.breached).length) {
-    // Keep an in-progress rating choice intact when unrelated incidents arrive.
     if (view !== 'matrix' || !game.matrix.active) render();
     else updateClock();
-    if (count !== game.incidents.length) toast('New incident in the incoming queue.');
+    if (count !== game.incidents.length) { playSfx('alert'); toast('New incident in the incoming queue.'); }
   } else updateClock();
 }, 1000);
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, caseFor, command, finished, metrics, newGame, rankFor, restoreGame } from '../src/engine.js';
+import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli } from '../src/engine.js';
 import { MATRIX_CARDS } from '../src/content.js';
 
 function setup(caseId = 'optic', tick = 0) {
@@ -334,4 +334,35 @@ test('a complete evidence-led shift can meet every SLA within the energy and har
   command(game, null, 'next');
   assert.equal(rankFor(game.xp).hall, '02');
   assert.equal(game.incidents.find(item => item.caseId === 'config').rack, 'B-05');
+});
+
+test('interactive CLI parses commands, explains glossary terms, and gives progressive coach hints', () => {
+  const { game, item, run } = setup('optic');
+  assert.match(getHint(game, item.id), /Take ownership/);
+  open(run);
+  assert.match(runCli(game, item.id, 'help').output, /journalctl/);
+  assert.match(runCli(game, item.id, 'explain ecmp').output, /Equal-Cost Multi-Path/);
+  assert.ok(runCli(game, item.id, 'journalctl').ok);
+  assert.ok(runCli(game, item.id, 'show optics').ok);
+  assert.equal(item.evidence.length, 2);
+  assert.match(getHint(game, item.id), /Physical Hardware/);
+  assert.ok(runCli(game, item.id, 'diagnose hardware').ok);
+  assert.equal(item.diagnosis, 'hardware');
+  assert.match(getHint(game, item.id), /Clean \/ inspect/);
+});
+
+test('academy quizzes and lesson checks award XP once and carry across shifts', () => {
+  const game = newGame();
+  assert.ok(command(game, null, 'lesson-check', { lessonId: 'lesson-triage', choice: 1 }).ok);
+  assert.equal(game.xp, 15);
+  assert.ok(command(game, null, 'lesson-check', { lessonId: 'lesson-triage', choice: 1 }).ok);
+  assert.equal(game.xp, 15);
+  assert.equal(command(game, null, 'quiz-answer', { quizId: 'q1', choice: 0 }).ok, false);
+  assert.ok(command(game, null, 'quiz-answer', { quizId: 'q1', choice: 1 }).ok);
+  assert.equal(game.xp, 30);
+  command(game, null, 'start');
+  command(game, null, 'end');
+  command(game, null, 'next');
+  assert.deepEqual(game.academy.lessons, ['lesson-triage']);
+  assert.deepEqual(game.academy.quizzes, ['q1']);
 });

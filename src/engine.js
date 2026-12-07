@@ -1,4 +1,4 @@
-import { CASES, MATRIX_CARDS, RANKS, STAGES } from './content.js';
+import { CASES, GLOSSARY, LESSONS, MATRIX_CARDS, QUIZZES, RANKS, STAGES } from './content.js';
 
 export const VERSION = 1;
 export const SHIFT_LENGTH = 240;
@@ -23,7 +23,9 @@ export function newGame() {
   const game = {
     version: VERSION, phase: 'ready', paused: false, shift: 1, tick: 0,
     xp: 0, budget: 12000, spent: 0, avoided: 0, outageTicks: 0, completedShifts: 0,
-    incidents: [], schedule: [], events: [], debriefs: [], matrix: { index: 0, remaining: 25, answered: [], results: [], active: false },
+    incidents: [], schedule: [], events: [], debriefs: [],
+    matrix: { index: 0, remaining: 25, answered: [], results: [], active: false },
+    academy: { quizzes: [], lessons: [] },
   };
   prepareShift(game);
   return game;
@@ -55,7 +57,12 @@ function log(game, text, tone = 'info') {
 
 function result(ok, message, extra = {}) { return { ok, message, ...extra }; }
 function debrief(game, item, title, explanation) {
-  const entry = { title, explanation, incident: item?.id || 'RATING LAB', tick: game.tick };
+  const content = item ? caseFor(item) : null;
+  const entry = {
+    title, explanation, incident: item?.id || 'RATING LAB', tick: game.tick,
+    concept: content?.concept || 'Triage Engineering',
+    workflow: content?.workflow || '',
+  };
   game.debriefs.unshift(entry);
   game.debriefs = game.debriefs.slice(0, 40);
   log(game, title, 'warn');
@@ -85,7 +92,13 @@ function resolveIncident(game, item, stage, xp) {
   }
   log(game, `${item.id} ${stage.toLowerCase()}${onTime ? ' within SLA' : ' after SLA'}. +${xp + (onTime && stage === 'Closed' ? 15 : 0)} XP`, 'good');
   const content = caseFor(item);
-  const entry = { title: 'Incident resolved: ' + content.title, explanation: `${content.root} ${content.lesson}`, incident: item.id, tick: game.tick };
+  const entry = {
+    title: 'Incident resolved: ' + content.title,
+    explanation: `${content.root} ${content.lesson}`,
+    incident: item.id, tick: game.tick,
+    concept: content.concept,
+    workflow: content.workflow,
+  };
   game.debriefs.unshift(entry);
   game.debriefs = game.debriefs.slice(0, 40);
   return result(true, stage === 'Closed' ? 'Verified and closed. Good engineering.' : `Report ${stage.toLowerCase()} with evidence.`, { debrief: entry });
@@ -142,6 +155,66 @@ export function endShift(game) {
   return result(true, 'Shift complete. Your career progress has been saved.', { summary: true });
 }
 
+export function getHint(game, id) {
+  const item = game.incidents.find(entry => entry.id === id);
+  if (!item) return 'Select an active incident from the queue or click a glowing rack on the floor.';
+  const info = caseFor(item);
+  if (finished(item)) return `${item.id} is already resolved. Pick another open alert or practice in the Severity Lab or SRE Academy.`;
+  if (item.stage === 'New') return `Step 1 (DRV Lifecycle): Click "Take ownership" to move ${item.id} from New -> Assigned.`;
+  if (item.stage === 'Assigned') return `Step 2 (DRV Lifecycle): Click "Begin investigation" to move ${item.id} to Open so you can run diagnostics.`;
+  if (item.stage === 'Fixed') return `Mitigation applied! Move ${item.id} to Retest so you can independently verify service health.`;
+  if (item.stage === 'Retest') return item.verified ? 'Verification passed! Click "Close incident" to record MTTR and earn XP.' : 'Click "Run verification" to confirm the fix before closing.';
+  if (['duplicate', 'invalid'].includes(info.kind)) {
+    if (!item.evidence.includes('journal')) return info.hints[0];
+    return info.hints[2];
+  }
+  if (item.evidence.length < 2) return info.hints[0];
+  if (!item.diagnosis) return info.hints[1];
+  return info.hints[2];
+}
+
+export function runCli(game, id, rawInput) {
+  const text = String(rawInput || '').trim();
+  if (!text) return result(false, 'Type a command or `help` to list available diagnostics.');
+  const lower = text.toLowerCase();
+  if (lower === 'help' || lower === '?') {
+    return result(true, 'Commands listed.', {
+      output: [
+        'AVAILABLE SIMULATED COMMANDS:',
+        '  journalctl / systemctl          - Inspect service & deployment logs (1 energy)',
+        '  dmesg / edac-util               - Check kernel MCE, EDAC ECC & PCIe AER (1 energy)',
+        '  ipmitool sel                    - Read out-of-band BMC hardware event log (1 energy)',
+        '  show optics / ethtool           - Check optical DOM Rx/Tx dBm & CRC counters (1 energy)',
+        '  diagnose <code|config|hardware> - Commit fault domain after 2 logs (1 energy)',
+        '  hint                            - Ask the SRE coach for a step-by-step triage hint (free)',
+        '  explain <term>                  - Look up an SRE/DC term from the glossary (free)',
+        '  status                          - Show current incident stage, energy & collected evidence',
+      ].join('\n'),
+    });
+  }
+  if (lower === 'hint') return result(true, 'Coach hint ready.', { output: `COACH HINT: ${getHint(game, id)}` });
+  if (lower.startsWith('explain ')) {
+    const query = lower.slice(8).trim();
+    const match = GLOSSARY.find(entry => entry.term.toLowerCase().includes(query) || entry.short.toLowerCase().includes(query));
+    if (!match) return result(false, `No glossary entry for "${query}".`, { output: `No glossary match for "${query}". Try: explain ecmp, explain mce, explain dora, explain crr.` });
+    return result(true, `Explained ${match.term}.`, { output: `${match.term} (${match.short}) [${match.category}]\n${match.detail}` });
+  }
+  const item = game.incidents.find(entry => entry.id === id);
+  if (!item) return result(false, 'Select an incident first.');
+  if (lower === 'status' || lower === 'ls') {
+    const info = caseFor(item);
+    return result(true, 'Status printed.', {
+      output: `${item.id} | ${info.title} | Rack ${info.rack} | Stage: ${item.stage} | Energy: ${item.energy}/12 | Evidence: ${item.evidence.join(', ') || 'none'} | Diagnosis: ${item.diagnosis || 'unisolated'}`,
+    });
+  }
+  if (lower.startsWith('journalctl') || lower.startsWith('systemctl')) return command(game, id, 'inspect', 'journal');
+  if (lower.startsWith('dmesg') || lower.startsWith('edac')) return command(game, id, 'inspect', 'kernel');
+  if (lower.startsWith('ipmitool') || lower.startsWith('bmc')) return command(game, id, 'inspect', 'bmc');
+  if (lower.startsWith('show optics') || lower.startsWith('show interfaces') || lower.startsWith('ethtool') || lower === 'optics') return command(game, id, 'inspect', 'optics');
+  if (lower.startsWith('diagnose ')) return command(game, id, 'diagnose', lower.slice(9).trim());
+  return result(false, `Unknown command: ${text}`, { output: `sh: ${text}: command not found. Type "help" for simulated diagnostics.` });
+}
+
 export function command(game, id, action, value) {
   if (action === 'start') {
     if (game.phase !== 'ready') return result(false, 'A shift has already started.');
@@ -160,9 +233,41 @@ export function command(game, id, action, value) {
     const next = newGame();
     Object.assign(next, { xp: game.xp, completedShifts: game.completedShifts, shift: game.shift + 1 });
     next.matrix.answered = [...game.matrix.answered];
+    next.academy = {
+      quizzes: [...(game.academy?.quizzes || [])],
+      lessons: [...(game.academy?.lessons || [])],
+    };
     prepareShift(next);
     Object.assign(game, next);
     return result(true, `Shift ${game.shift} ready. New hall access follows your rank.`);
+  }
+  if (action === 'quiz-answer') {
+    const quiz = QUIZZES.find(q => q.id === value?.quizId);
+    if (!quiz || !Number.isInteger(value?.choice) || value.choice < 0 || value.choice >= quiz.options.length) return result(false, 'Select a valid quiz answer.');
+    const correct = value.choice === quiz.answer;
+    game.academy ||= { quizzes: [], lessons: [] };
+    let earnedXp = 0;
+    if (correct && !game.academy.quizzes.includes(quiz.id)) {
+      game.academy.quizzes.push(quiz.id);
+      game.xp += 15;
+      earnedXp = 15;
+      log(game, `Academy quiz passed (${quiz.category}). +15 XP`, 'good');
+    }
+    return result(correct, correct ? (earnedXp ? 'Correct! +15 XP earned.' : 'Correct! (Already mastered)') : 'Not quite — review the explanation below.', { explanation: quiz.explanation, earnedXp });
+  }
+  if (action === 'lesson-check') {
+    const lesson = LESSONS.find(l => l.id === value?.lessonId);
+    if (!lesson || !Number.isInteger(value?.choice) || value.choice < 0 || value.choice >= lesson.check.options.length) return result(false, 'Select a valid answer.');
+    const correct = value.choice === lesson.check.answer;
+    game.academy ||= { quizzes: [], lessons: [] };
+    let earnedXp = 0;
+    if (correct && !game.academy.lessons.includes(lesson.id)) {
+      game.academy.lessons.push(lesson.id);
+      game.xp += 15;
+      earnedXp = 15;
+      log(game, `Lesson mastered: ${lesson.title}. +15 XP`, 'good');
+    }
+    return result(correct, correct ? (earnedXp ? 'Lesson check passed! +15 XP' : 'Correct! Lesson already mastered.') : 'Try again — review the lesson above.', { explanation: lesson.check.explanation, earnedXp });
   }
   if (action === 'matrix-start') {
     if (game.phase !== 'running' || game.paused) return result(false, 'Start or resume your shift first.');
@@ -358,6 +463,10 @@ export function restoreGame(raw) {
   if (game.events.some(entry => !entry || typeof entry.text !== 'string' || !validNumber(entry.tick) || !['info', 'warn', 'good'].includes(entry.tone))
     || game.debriefs.some(entry => !entry || typeof entry.title !== 'string' || typeof entry.explanation !== 'string' || typeof entry.incident !== 'string' || !validNumber(entry.tick))
     || game.matrix.answered.some(index => !Number.isInteger(index) || index < 0 || index >= MATRIX_CARDS.length)) throw new Error('Saved journal data is invalid.');
+  game.academy = {
+    quizzes: Array.isArray(game.academy?.quizzes) ? game.academy.quizzes.filter(id => QUIZZES.some(q => q.id === id)) : [],
+    lessons: Array.isArray(game.academy?.lessons) ? game.academy.lessons.filter(id => LESSONS.some(l => l.id === id)) : [],
+  };
   if (game.phase === 'running') game.paused = true;
   return game;
 }

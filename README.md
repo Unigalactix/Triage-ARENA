@@ -10,12 +10,13 @@ Inspired by the learn-by-doing career-simulator idea of [SDE-ARENA](https://gith
 
 ## The game
 
-- **Mission control:** A live incident queue, deadlines, shift clock, activity stream, and interactive isometric rack map.
+- **Full-screen walkable Data Center Floor:** A `100vw × 100dvh` isometric hyperscale hall with native Fullscreen (`F`) and optional Web Audio SFX. Walk with **WASD / Arrow keys** or click anywhere to move your SRE avatar between glowing racks and 5 interactive floor stations (`E` to interact), with a collapsible Mission & Queue HUD drawer and live urgent pager pills.
 - **Defect lifecycle:** Drag tickets through New -> Assigned -> Open -> Fixed -> Retest -> Closed, or use equivalent accessible buttons. Link duplicates to a matching canonical report; reject invalid reports only after collecting evidence. Reopen failed retests.
 - **Severity lab:** Timed scenarios teach technical impact versus business urgency. Includes the Black Friday typo and the internal export crash. The field guide defines the game's S1-S4 / P1-P3 rubric.
-- **Diagnostic workbench:** A simulated terminal exposes service logs, MCE/EDAC/PCIe evidence, BMC/IPMI SEL, and optical telemetry. Correlate at least two sources before diagnosing code, configuration, or hardware.
-- **Physical data center:** Select alerted racks, manage a technician budget, and follow clean/inspect -> reseat -> replace on optics, RAM, and PCIe cards. Preserve A/B power redundancy; a safety interlock explains dangerous decisions.
-- **Network lab:** Withdraw a failed ECMP next hop, repair and test its uplink, then advertise it again. Repair DHCP relay configuration, complete DORA in order, and validate PXE and DNS.
+- **Interactive Diagnostic CLI:** Type real simulated commands (`journalctl`, `dmesg`, `ipmitool sel`, `show optics`, `diagnose`, `hint`, `explain <term>`, `help`) or click quick diagnostic buttons. Correlate at least two sources before isolating code, configuration, or hardware.
+- **Physical Data Center & 12U Rack Cutaway:** Click any alerted rack on the floor, then click modules directly inside the interactive 12U server cutaway (Top-of-Rack Optics, DIMM RAM, PCIe Slot 4, Mainboard, PSU A/B) to execute CRR (Clean -> Reseat -> Replace) and preserve A/B power redundancy.
+- **Animated Network Lab:** Watch live packets drop into a Spine B ECMP black hole until you withdraw, repair, and re-advertise the path. Repair DHCP relay VLAN 120, complete DORA in order, and validate PXE and DNS.
+- **SRE Academy & Coach Hints:** Every incident offers free progressive **Coach Hints** and concept-tagged postmortems. The 3-tab Academy features 8 interactive lessons with `+15 XP` checks, an 8-question Certification Quiz Arena (`+15 XP` each), and a searchable 24-term SRE & Data Center glossary.
 - **Career:** Junior Triage Analyst -> SRE Triage Engineer (400 XP) -> Lead Systems Architect (1,000 XP). Higher ranks expand the interactive data hall from 8 to 12 to 16 racks, unlock new rack locations, and introduce faster incident arrivals and simultaneous cross-tenant cascade failures.
 - **Learning feedback:** Evidence-led postmortems explain mistakes and successful fixes. A persistent journal and ten field-guide entries connect each action to the underlying concept.
 

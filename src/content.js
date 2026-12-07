@@ -1,14 +1,15 @@
 export const STAGES = ['New', 'Assigned', 'Open', 'Fixed', 'Retest', 'Closed'];
 export const RANKS = [
-  { name: 'Junior Triage Analyst', xp: 0, hall: '01', unlock: 'Single-hall operations' },
-  { name: 'SRE Triage Engineer', xp: 400, hall: '02', unlock: 'Dual-hall infrastructure' },
-  { name: 'Lead Systems Architect', xp: 1000, hall: '03', unlock: 'Multi-tenant cascade failures' },
+  { name: 'Junior Triage Analyst', xp: 0, hall: '01', unlock: 'Single-hall operations (8 racks)' },
+  { name: 'SRE Triage Engineer', xp: 400, hall: '02', unlock: 'Dual-hall infrastructure (12 racks)' },
+  { name: 'Lead Systems Architect', xp: 1000, hall: '03', unlock: 'Multi-tenant cascade failures (16 racks)' },
 ];
 
 export const CASES = {
   optic: {
     title: 'Packet loss on rack A-03', service: 'Fabric / physical', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 1, sla: 85, component: 'optic', repair: 'clean', rack: 'A-03',
+    concept: 'Optical DOM & CRR Protocol',
     description: 'Checkout traffic is dropping across one rack. The redundant path is carrying traffic, but latency is climbing.',
     logs: {
       journal: 'leaf-03: eth1/17 link flaps; CRC errors 14,208; service restarts did not help.',
@@ -16,12 +17,19 @@ export const CASES = {
       bmc: 'System health OK. DIMMs, fans, PSUs nominal. Both A/B feeds available.',
       optics: 'eth1/17 Rx -18.4 dBm (low). Peer Tx nominal. Inspection: contaminated LC connector.',
     },
+    hints: [
+      'Check service logs (`journalctl`) and optical link telemetry (`show optics`) to see why eth1/17 is flapping.',
+      'Rx power is -18.4 dBm with CRC errors and a contaminated LC connector — this is a Physical Hardware fault.',
+      'In Rack & CRR view, click the Optic / LC connector module and run step 01: Clean / inspect.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect journal + optics -> Isolate Physical Hardware -> Clean LC optic (CRR step 1) -> Retest -> Verify -> Close.',
     root: 'Contamination on an optical connector caused attenuation and CRC errors.',
     lesson: 'Use DOM telemetry and connector inspection to isolate the link. Clean, verify, then reseat or replace only if the fault persists. A motherboard swap would not fix a dirty connector.',
   },
   software: {
     title: 'Checkout API returns 500s', service: 'Commerce / application', mode: 'diagnostics', kind: 'code',
     severity: 1, priority: 1, sla: 75, repair: 'rollback', rack: 'A-01',
+    concept: 'Deployment Correlation & Rollback',
     description: 'All checkout requests fail after release v2.8. Revenue is impacted in every region.',
     logs: {
       journal: 'checkout.service active; v2.8 deployed 09:02. TypeError: cannot read property total of undefined. Error rate 100%.',
@@ -29,12 +37,19 @@ export const CASES = {
       bmc: 'No hardware alarms. Power and inlet temperature within limits.',
       optics: 'All uplinks: Rx -2.1 dBm. CRC counters stable at 0.',
     },
+    hints: [
+      'Inspect `journalctl` and `dmesg` to correlate the 500 errors with recent deployments.',
+      'A `TypeError` started right after v2.8 deployed while hardware is clean — isolate Code Regression.',
+      'Roll back release v2.8 at the Diagnostics workbench to immediately restore service, then retest.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect journal + kernel -> Isolate Code Regression -> Roll back release -> Retest -> Verify -> Close.',
     root: 'A missing null guard in v2.8 breaks the checkout request handler.',
     lesson: 'Correlate the failure with the deployment. Roll back to restore service, then ship and retest a permanent code fix. Healthy hardware is not a replacement candidate.',
   },
   config: {
     title: 'Worker fleet cannot authenticate', service: 'Hybrid cloud / identity', mode: 'diagnostics', kind: 'config',
     severity: 2, priority: 2, sla: 95, repair: 'config', rack: 'B-01',
+    concept: 'Config Drift vs. Code Defects',
     description: 'A production worker pool rejects every token after an identity configuration change. Queued work has not been lost.',
     logs: {
       journal: 'worker.service: 401 invalid audience. Expected api://jobs-prod, configured api://jobs-staging. Change CHG-204 at 09:10.',
@@ -42,12 +57,19 @@ export const CASES = {
       bmc: 'No SEL events. PSU A and B healthy.',
       optics: 'Leaf-spine links healthy; no packet drops.',
     },
+    hints: [
+      'Inspect `journalctl` and a second source (such as BMC or kernel) to rule out host issues.',
+      'Change CHG-204 pointed production workers at `api://jobs-staging` — isolate Configuration.',
+      'Apply "Restore approved configuration" at the Diagnostics workbench, then retest and verify.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect journal + bmc -> Isolate Configuration -> Restore approved config -> Retest -> Verify -> Close.',
     root: 'A staging token audience was applied to the production worker configuration.',
     lesson: 'Separate configuration failures from code defects. Restore the approved audience and verify token acceptance before closing the incident.',
   },
   ram: {
     title: 'Uncorrectable memory on B-02', service: 'Compute / physical', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 2, sla: 100, component: 'ram', repair: 'replace', rack: 'B-02',
+    concept: 'EDAC / MCE / BMC Hardware Correlation',
     description: 'One drained compute node repeatedly crashes. Workloads have failed over, but spare capacity is reduced.',
     logs: {
       journal: 'node-b02 fenced and drained. Repeated kernel panic on memory access.',
@@ -55,12 +77,19 @@ export const CASES = {
       bmc: 'SEL: uncorrectable ECC DIMM_B1. Maintenance window approved; node powered off and isolated.',
       optics: 'Rx power nominal; CRC 0. Network is not the fault domain.',
     },
+    hints: [
+      'Correlate `dmesg` (EDAC/MCE) with `ipmitool sel` (BMC) to confirm the physical fault domain.',
+      'Both kernel and BMC point to uncorrectable ECC on DIMM_B1 — isolate Physical Hardware.',
+      'In Rack & CRR view, select RAM / DIMM and follow CRR strictly in order: Clean -> Reseat -> Replace.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect kernel + bmc -> Isolate Physical Hardware -> RAM CRR: Clean -> Reseat -> Replace -> Retest -> Verify -> Close.',
     root: 'DIMM_B1 has a persistent uncorrectable memory fault.',
     lesson: 'Correlate EDAC, MCE, and BMC evidence to the same DIMM. In this simulated, isolated maintenance window, follow the staged inspect/clean, reseat, replace process; verify after each step.',
   },
   network: {
     title: 'ECMP fabric running degraded', service: 'Network / leaf-spine', mode: 'network', kind: 'config',
     severity: 2, priority: 2, sla: 95, repair: 'fabric', rack: 'A-02',
+    concept: 'Leaf-Spine ECMP & Black-Hole Prevention',
     description: 'A failed spine uplink leaves only one usable equal-cost path. Restore redundancy without routing into a black hole.',
     logs: {
       journal: 'leaf-02: BGP spine-b established, but uplink carrier DOWN. ECMP next-hop B still advertised.',
@@ -68,12 +97,19 @@ export const CASES = {
       bmc: 'Chassis health normal. No power failures.',
       optics: 'Spine B uplink: loss of signal. Spine A: healthy.',
     },
+    hints: [
+      'Check `journalctl` and optical telemetry to see why Spine B is dropping packets.',
+      'BGP still advertises a dead next hop — isolate Configuration, then open Network Lab.',
+      'Follow the safe routing order: 1. Withdraw B -> 2. Repair + test uplink -> 3. Advertise B -> Probe both ECMP paths.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect journal + optics -> Isolate Configuration -> Network Lab: Withdraw B -> Repair link -> Advertise B -> Probe -> Retest -> Close.',
     root: 'Spine B remains advertised while its physical uplink is down.',
     lesson: 'Withdraw the failed path before repair. Repair and test the uplink, then reintroduce it into ECMP. Two healthy next hops restore resilience.',
   },
   dhcp: {
     title: 'New nodes stuck at PXE boot', service: 'Provisioning / network', mode: 'network', kind: 'config',
     severity: 3, priority: 2, sla: 110, repair: 'boot', rack: 'B-03',
+    concept: 'DHCP Relay, DORA Handshake, PXE & DNS',
     description: 'Expansion nodes cannot acquire leases. Existing production traffic is unaffected, but today\'s capacity deadline is close.',
     logs: {
       journal: 'PXE-E51: no DHCP offers. Relay configured on VLAN 110; provisioning is VLAN 120. Boot filename empty; resolver unreachable.',
@@ -81,12 +117,19 @@ export const CASES = {
       bmc: 'Boot target network. Both power feeds nominal.',
       optics: 'Provisioning uplink healthy; no loss of signal.',
     },
+    hints: [
+      'Inspect `journalctl` and `dmesg` or `bmc` to confirm the NIC is fine and provisioning config is broken.',
+      'Wrong VLAN relay, missing PXE filename, and broken DNS — isolate Configuration and open Network Lab.',
+      'Fix VLAN 120 relay -> replay Discover, Offer, Request, Acknowledge in order -> set PXE & DNS -> run boot probe.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect 2 logs -> Isolate Configuration -> Network Lab: Relay VLAN 120 -> DORA -> PXE + DNS -> Probe -> Retest -> Close.',
     root: 'The provisioning chain has a wrong DHCP relay VLAN, missing boot filename, and unreachable DNS resolver.',
     lesson: 'Fix the relay, complete Discover -> Offer -> Request -> Acknowledge, then validate the PXE boot target and DNS. A DHCP lease alone does not guarantee a successful network boot.',
   },
   power: {
     title: 'Rack A-04 lost power feed A', service: 'Facilities / power', mode: 'hall', kind: 'hardware',
     severity: 2, priority: 1, sla: 80, component: 'power', repair: 'power', rack: 'A-04',
+    concept: 'A/B Power Redundancy & Interlocks',
     description: 'Feed B is carrying the rack. A second feed failure would take customer workloads offline.',
     logs: {
       journal: 'All hosts reachable. PSU input A lost; PSU B online, load 61%.',
@@ -94,12 +137,19 @@ export const CASES = {
       bmc: 'SEL: AC lost on PSU_A. PDU-A upstream breaker alarm. PSU_B: input present.',
       optics: 'Network links healthy.',
     },
+    hints: [
+      'Inspect `journalctl` and `ipmitool sel` (BMC) to confirm PSU A lost upstream AC.',
+      'Upstream PDU-A breaker tripped — isolate Physical Hardware and open Rack & CRR.',
+      'Never disconnect healthy Feed B! Dispatch facilities to restore Feed A, then retest.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect journal + bmc -> Isolate Physical Hardware -> Rack view: Dispatch restore Feed A -> Retest -> Verify -> Close.',
     root: 'Upstream feed A is unavailable; redundant feed B is preventing an outage.',
     lesson: 'Preserve the surviving feed. Dispatch qualified facilities staff to restore and verify A. Never disconnect the last healthy feed in a live rack.',
   },
   pcie: {
     title: 'Accelerator disappears from PCIe', service: 'Compute / accelerator', mode: 'hall', kind: 'hardware',
     severity: 3, priority: 2, sla: 105, component: 'pcie', repair: 'reseat', rack: 'B-04',
+    concept: 'PCIe AER & Staged CRR Maintenance',
     description: 'An accelerator worker is drained after repeated bus errors. The last maintenance changed this card.',
     logs: {
       journal: 'gpu-worker drained. Device 0000:81:00.0 not found after recent maintenance.',
@@ -107,12 +157,19 @@ export const CASES = {
       bmc: 'Slot 4 presence intermittent. Approved maintenance: host isolated and powered off.',
       optics: 'All network optics healthy.',
     },
+    hints: [
+      'Inspect `dmesg` (PCIe AER) and `ipmitool sel` (slot 4 presence intermittent).',
+      'Intermittent slot presence after maintenance indicates Physical Hardware.',
+      'In Rack & CRR view, select PCIe accelerator and run Clean / inspect, then Reseat (no costly replacement needed!).',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect kernel + bmc -> Isolate Physical Hardware -> PCIe CRR: Clean -> Reseat -> Retest -> Verify -> Close.',
     root: 'The accelerator card was not fully seated after maintenance.',
     lesson: 'Use PCIe AER and slot presence to isolate the card. In the approved, powered-off maintenance simulation, inspect/clean and reseat before considering replacement.',
   },
   duplicate: {
     title: 'Checkout failure reported again', service: 'Service desk / duplicate', mode: 'board', kind: 'duplicate',
     severity: 1, priority: 1, sla: 80, repair: 'duplicate', rack: 'A-01',
+    concept: 'Duplicate Triage & Canonical Linking',
     description: 'Support reports the same checkout exception, deployment version, time window, and customer impact as the original checkout incident.',
     logs: {
       journal: 'Signature: checkout v2.8 / TypeError / total undefined. Matches canonical checkout incident in this shift.',
@@ -120,12 +177,19 @@ export const CASES = {
       bmc: 'No hardware alerts.',
       optics: 'Network normal.',
     },
+    hints: [
+      'Inspect service logs (`journalctl`) first to compare the error signature against existing tickets.',
+      'The stack trace and v2.8 version match INC-1002 (Checkout API returns 500s).',
+      'On the DRV Board, pick INC-1002 as the Canonical Incident and click Link duplicate.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect service logs -> DRV Board: select INC-1002 -> Link duplicate.',
     root: 'This is another report of the existing checkout regression, not an independent defect.',
     lesson: 'Link to the canonical incident and preserve the reporter context. Do not spend a second repair budget or reject a valid duplicate as invalid.',
   },
   invalid: {
     title: '"Outage" on retired staging URL', service: 'Service desk / validation', mode: 'board', kind: 'invalid',
     severity: 4, priority: 3, sla: 110, repair: 'reject', rack: 'B-01',
+    concept: 'Evidence-Led Defect Validation',
     description: 'A report claims the staging portal is unavailable. The URL was formally retired; the supported portal is healthy.',
     logs: {
       journal: 'Reproduction: retired staging URL returns documented 410 Gone. Approved change CHG-188. Supported URL returns 200.',
@@ -133,6 +197,12 @@ export const CASES = {
       bmc: 'No hardware alerts.',
       optics: 'No transport errors.',
     },
+    hints: [
+      'Always reproduce before rejecting! Inspect service logs (`journalctl`) to verify the HTTP response.',
+      'The endpoint intentionally returns 410 Gone per approved change CHG-188.',
+      'On the DRV Board, click Reject invalid report with your collected reproduction evidence.',
+    ],
+    workflow: 'Take ownership -> Open -> Inspect service logs -> DRV Board: Reject invalid report.',
     root: 'The reported behavior is expected for a retired endpoint, not a product defect.',
     lesson: 'Validate the environment, expected behavior, and reproduction before rejecting a report. Include evidence and the supported URL in the disposition.',
   },
@@ -156,6 +226,191 @@ export const GUIDE = [
   ['Power and cooling', 'Cold aisles face server intakes; hot aisles collect exhaust. Independent A/B feeds tolerate one input loss only when the remaining path has enough capacity. Preserve the surviving feed and engage facilities for electrical work.'],
   ['Leaf-spine and ECMP', 'Each leaf connects to both spines. Equal-cost multipath can spread flows over healthy next hops. Withdraw a failed path, fix and test it, then re-advertise it. A route that is present but unusable creates a black hole.'],
   ['DHCP, PXE, and DNS', 'DORA is Discover -> Offer -> Request -> Acknowledge. A cross-subnet client needs the correct relay/VLAN. PXE also needs reachable boot services and a boot filename. DNS resolves service names after addressing works; test each layer independently.'],
-  ['Scoring and promotion', 'Resolve and verify incidents for 70 XP, with 15 more inside SLA. Evidence-led duplicate/invalid dispositions award 45 XP. Each correct matrix card earns 20 XP once per career. At 400 XP unlock Hall 02; at 1,000 XP unlock Hall 03 and cascade shifts. MTTR includes resolved reports; SLA compliance also counts expired and unfinished reports.'],
+  ['Scoring and promotion', 'Resolve and verify incidents for 70 XP, with 15 more inside SLA. Evidence-led duplicate/invalid dispositions award 45 XP. Each correct matrix card earns 20 XP once per career. Academy checks and quizzes earn 15 XP each. At 400 XP unlock Hall 02; at 1,000 XP unlock Hall 03 and cascade shifts. MTTR includes resolved reports; SLA compliance also counts expired and unfinished reports.'],
   ['Shift time and saving', 'One real second equals one simulated minute. A shift lasts 240 minutes; each incident has 12 investigation energy. Inspections cost 1, most repairs cost 2. Escalate an exhausted incident to recover 4 energy at a 10-minute delay. Pausing and backgrounding freeze the simulation. Career and active shift autosave locally; clearing browser storage resets them.'],
+];
+
+export const LESSONS = [
+  {
+    id: 'lesson-triage', title: 'The On-Call Triage Mindset', category: 'Triage',
+    body: GUIDE[0][1],
+    command: 'journalctl -u checkout.service --since "15 min ago"',
+    pitfall: 'Restarting services or swapping hardware before collecting telemetry destroys root-cause evidence.',
+    check: {
+      question: 'What is the first priority when an urgent production alert fires?',
+      options: ['Immediately replace the server motherboard', 'Confirm impact, establish timeline, and collect independent evidence', 'Close the ticket as a duplicate to clear the queue'],
+      answer: 1,
+      explanation: 'Observing before acting prevents destructive guesses and points you to the smallest effective fix.',
+    },
+  },
+  {
+    id: 'lesson-drv', title: 'DRV Defect Lifecycle & Verification', category: 'Workflow',
+    body: GUIDE[1][1],
+    command: 'New -> Assigned -> Open -> Fixed -> Retest -> Closed',
+    pitfall: 'Marking a ticket Closed immediately after applying a fix without independent retesting.',
+    check: {
+      question: 'What should happen if a Retest fails to confirm the fix?',
+      options: ['Leave it Closed and open a Slack thread', 'Reopen the defect back to Open for further investigation', 'Delete the ticket'],
+      answer: 1,
+      explanation: 'A failed retest means the root cause is not verified as resolved; reopening restores accurate tracking.',
+    },
+  },
+  {
+    id: 'lesson-matrix', title: 'Severity vs. Priority Matrix', category: 'Triage',
+    body: GUIDE[2][1],
+    command: 'Severity = Technical Impact (S1-S4) | Priority = Business Urgency (P1-P3)',
+    pitfall: 'Rating a cosmetic homepage typo on Black Friday as S1 instead of S4 / P1.',
+    check: {
+      question: 'A typo on the checkout banner during Black Friday breaks zero functionality, but Marketing needs it fixed immediately. What is its rating?',
+      options: ['S1 / P1', 'S4 / P1', 'S4 / P3'],
+      answer: 1,
+      explanation: 'Technical impact is cosmetic (S4), while business urgency during a peak campaign is immediate (P1).',
+    },
+  },
+  {
+    id: 'lesson-hw-sw', title: 'Hardware vs. Software Isolation', category: 'Diagnostics',
+    body: GUIDE[3][1],
+    command: 'dmesg | grep -E "MCE|EDAC|AER" && ipmitool sel elist',
+    pitfall: 'Blaming application code when the underlying DIMM or transceiver is logging hardware faults.',
+    check: {
+      question: 'Which pair of tools helps confirm an uncorrectable ECC memory fault independently of the OS app logs?',
+      options: ['EDAC/MCE kernel logs and BMC/IPMI SEL', 'CSS inspector and DNS cache', 'Git blame and HTTP 410 logs'],
+      answer: 0,
+      explanation: 'Correlating OS-level EDAC/MCE logs with out-of-band BMC System Event Logs confirms physical hardware failure.',
+    },
+  },
+  {
+    id: 'lesson-crr', title: 'Clean, Reseat, Replace (CRR)', category: 'Hardware',
+    body: GUIDE[4][1],
+    command: 'Step 1: Clean/Inspect -> Verify | Step 2: Reseat -> Verify | Step 3: Replace',
+    pitfall: 'Jumping straight to replacing an expensive component when cleaning an LC connector or reseating a card solves it.',
+    check: {
+      question: 'Optical DOM shows -18.4 dBm Rx power and a contaminated LC connector. What is the optimal first hardware step?',
+      options: ['Replace the motherboard', 'Clean and inspect the optical connector, then verify', 'Replace the entire Top-of-Rack switch'],
+      answer: 1,
+      explanation: 'Dirty fiber optics are one of the most common causes of attenuation and CRC errors; cleaning costs $0 and avoids downtime.',
+    },
+  },
+  {
+    id: 'lesson-power', title: 'Data Center Power & Cooling', category: 'Facilities',
+    body: GUIDE[5][1],
+    command: 'ipmitool sensor | grep -E "PSU|Inlet_Temp"',
+    pitfall: 'Disconnecting the surviving power feed while troubleshooting a failed A-side breaker.',
+    check: {
+      question: 'Rack A-04 lost Feed A, and Feed B is carrying 61% load. What must you do?',
+      options: ['Disconnect Feed B to reset both PSUs', 'Preserve Feed B and dispatch qualified facilities staff to restore Feed A', 'Ignore it because servers are still up'],
+      answer: 1,
+      explanation: 'Feed B is your last line of defense against a rack outage; protect it while restoring A/B redundancy.',
+    },
+  },
+  {
+    id: 'lesson-ecmp', title: 'Leaf-Spine Fabric & ECMP Routing', category: 'Networking',
+    body: GUIDE[6][1],
+    command: 'show bgp summary && show ip route ecmp',
+    pitfall: 'Leaving a broken physical uplink advertised in ECMP, which silently black-holes half of all flows.',
+    check: {
+      question: 'Why must you withdraw Spine B from BGP/ECMP before repairing its down uplink?',
+      options: ['To prevent routers from hashing live traffic into a black hole', 'Because ECMP only works with one spine', 'To speed up DHCP leases'],
+      answer: 0,
+      explanation: 'Withdrawing the failed next hop drains traffic onto healthy Spine A cleanly while you repair and test Spine B.',
+    },
+  },
+  {
+    id: 'lesson-dora', title: 'DHCP DORA, PXE Boot & DNS', category: 'Networking',
+    body: GUIDE[7][1],
+    command: 'Discover -> Offer -> Request -> Acknowledge -> PXE TFTP -> DNS',
+    pitfall: 'Assuming a DHCP lease guarantees a node can boot when the PXE boot filename or DNS resolver is broken.',
+    check: {
+      question: 'In what exact order do packets flow in a standard DHCP handshake?',
+      options: ['Offer -> Discover -> Acknowledge -> Request', 'Discover -> Offer -> Request -> Acknowledge', 'Request -> Discover -> Offer -> Acknowledge'],
+      answer: 1,
+      explanation: 'DORA stands for Discover (client broadcasts), Offer (server proposes), Request (client selects), Acknowledge (server commits).',
+    },
+  },
+];
+
+export const QUIZZES = [
+  {
+    id: 'q1', category: 'Diagnostics',
+    question: 'A server logs `EDAC MC0: UE on DIMM_B1` and `ipmitool sel` shows `Uncorrectable ECC DIMM_B1`. What is the fault domain?',
+    options: ['Application code regression', 'Physical hardware (memory)', 'DNS configuration drift', 'Duplicate support ticket'],
+    answer: 1,
+    explanation: 'Both EDAC (OS kernel) and BMC SEL (out-of-band hardware) independently report an uncorrectable ECC fault on DIMM_B1.',
+  },
+  {
+    id: 'q2', category: 'Triage',
+    question: 'An internal CSV export crashes for one analyst who has a manual workaround and no deadline. What is the best Severity / Priority?',
+    options: ['S1 / P1', 'S2 / P1', 'S3 / P3', 'S4 / P1'],
+    answer: 2,
+    explanation: 'Limited functional impairment with a workaround is S3; with no customer impact or deadline, urgency is P3 (backlog).',
+  },
+  {
+    id: 'q3', category: 'Hardware',
+    question: 'After recent maintenance, a GPU accelerator disappears with `PCIe AER: receiver error on slot 4` and intermittent slot presence. What should you try before buying a replacement card?',
+    options: ['Replace the motherboard', 'Inspect/clean the slot and reseat the card, then verify', 'Rollback the web app', 'Disconnect PSU Feed B'],
+    answer: 1,
+    explanation: 'Intermittent presence right after maintenance strongly indicates an unseated card. CRR saves $1,200+ in unnecessary hardware swaps.',
+  },
+  {
+    id: 'q4', category: 'Networking',
+    question: 'New bare-metal servers show `PXE-E51: no DHCP offers`. The DHCP relay is set to VLAN 110, but provisioning is on VLAN 120. What is the first fix?',
+    options: ['Update the DHCP relay to VLAN 120', 'Replace the server NIC', 'Restart the checkout API', 'Swap Spine A optics'],
+    answer: 0,
+    explanation: 'DHCP Discover broadcasts cannot cross subnets without a properly configured relay (ip helper) on the provisioning VLAN.',
+  },
+  {
+    id: 'q5', category: 'Workflow',
+    question: 'Support opens a second ticket for the exact same v2.8 checkout `TypeError` outage you are already working on. What is the proper DRV action?',
+    options: ['Reject it as invalid', 'Start a parallel rollback on another server', 'Verify the signature in logs and link it as a Duplicate to the canonical incident', 'Close it as Fixed without comment'],
+    answer: 2,
+    explanation: 'Linking duplicates preserves reporter impact context while focusing all engineering effort on one canonical incident.',
+  },
+  {
+    id: 'q6', category: 'Facilities',
+    question: 'Why are data center racks arranged in alternating Cold Aisles and Hot Aisles?',
+    options: ['To keep server intakes drawing cool air without mixing with hot exhaust air', 'To separate Fiber A from Fiber B', 'To make cables shorter', 'To increase CPU clock speed directly'],
+    answer: 0,
+    explanation: 'Hot/cold aisle containment prevents hot exhaust recirculation into server intakes, improving thermal efficiency and preventing throttling.',
+  },
+  {
+    id: 'q7', category: 'Networking',
+    question: 'In a leaf-spine topology using ECMP, what happens if Spine B\'s physical link goes down while BGP still advertises Spine B as a valid next hop?',
+    options: ['All traffic automatically speeds up', 'A portion of hashed flows is silently dropped (black-holed)', 'DHCP leases expire immediately', 'PSU Feed A trips'],
+    answer: 1,
+    explanation: 'ECMP hashes flows across advertised equal-cost paths; any flow hashed to a dead advertised path is black-holed until withdrawn.',
+  },
+  {
+    id: 'q8', category: 'Workflow',
+    question: 'A user reports an "outage" on a retired staging URL that returns HTTP 410 Gone per approved change CHG-188. What must you do before rejecting the ticket?',
+    options: ['Reject it immediately without checking logs', 'Reproduce/inspect logs to confirm the 410 Gone and healthy supported URL, then reject with evidence', 'Roll back CHG-188', 'Escalate to facilities'],
+    answer: 1,
+    explanation: 'Evidence-led rejection confirms expected behavior and gives the reporter the supported URL rather than dismissing a real bug.',
+  },
+];
+
+export const GLOSSARY = [
+  { term: 'MTTR', category: 'Metrics', short: 'Mean Time to Resolution', detail: 'Average elapsed time from incident arrival to verified resolution. Lower MTTR reflects faster diagnosis and mitigation.' },
+  { term: 'SLA', category: 'Metrics', short: 'Service Level Agreement', detail: 'A committed target window for responding to or resolving incidents based on severity and priority.' },
+  { term: 'DRV Lifecycle', category: 'Workflow', short: 'Defect Resolution Verification', detail: 'Structured ticket states (New -> Assigned -> Open -> Fixed -> Retest -> Closed) ensuring ownership, investigation, and independent verification.' },
+  { term: 'Severity (S1-S4)', category: 'Triage', short: 'Technical impact scale', detail: 'Measures how badly a system is impaired (S1 critical outage down to S4 cosmetic), independent of business deadlines.' },
+  { term: 'Priority (P1-P3)', category: 'Triage', short: 'Business urgency scale', detail: 'Measures how quickly engineering must act (P1 immediate, P2 this shift, P3 backlog) based on customer/business context.' },
+  { term: 'journalctl / systemctl', category: 'Diagnostics', short: 'Linux systemd log & service tools', detail: 'Inspect service status, recent deployments, application stack traces, and configuration errors.' },
+  { term: 'MCE', category: 'Diagnostics', short: 'Machine Check Exception', detail: 'CPU hardware-level error trap reporting physical faults in caches, buses, or memory controllers.' },
+  { term: 'EDAC', category: 'Diagnostics', short: 'Error Detection and Correction', detail: 'Linux kernel subsystem that tracks correctable (CE) and uncorrectable (UE) ECC memory errors down to the specific DIMM.' },
+  { term: 'BMC / IPMI SEL', category: 'Diagnostics', short: 'Out-of-band System Event Log', detail: 'Independent hardware controller log recording PSU loss, fans, thermal thresholds, PCIe presence, and ECC faults even when the OS crashes.' },
+  { term: 'DOM / dBm', category: 'Hardware', short: 'Digital Optical Monitoring', detail: 'Transceiver telemetry reporting transmit (Tx) and receive (Rx) optical light levels in dBm; low Rx power indicates attenuation or dirty optics.' },
+  { term: 'CRC Errors', category: 'Hardware', short: 'Cyclic Redundancy Check failures', detail: 'Frame corruption counters on a network interface, often caused by dirty/damaged fiber optics or failing transceivers.' },
+  { term: 'CRR Protocol', category: 'Hardware', short: 'Clean -> Reseat -> Replace', detail: 'Staged physical troubleshooting order that tests the least invasive, lowest-cost fix and verifies after each step before replacing hardware.' },
+  { term: 'PCIe AER', category: 'Hardware', short: 'Advanced Error Reporting', detail: 'Kernel diagnostics for PCIe bus errors such as receiver errors or link training failures on NICs and GPU accelerators.' },
+  { term: 'A/B Power Feeds', category: 'Facilities', short: 'Dual independent power paths', detail: 'Two separate upstream PDUs feeding dual server PSUs so losing one feed keeps the rack online while redundancy is restored.' },
+  { term: 'Hot / Cold Aisle', category: 'Facilities', short: 'Thermal airflow layout', detail: 'Server fronts face cold aisles for cool intake air; server backs face hot aisles to exhaust heat without mixing.' },
+  { term: 'Leaf-Spine Fabric', category: 'Networking', short: 'Clos data center network topology', detail: 'Every Top-of-Rack leaf switch connects to every spine switch, providing predictable low latency and high horizontal redundancy.' },
+  { term: 'ECMP', category: 'Networking', short: 'Equal-Cost Multi-Path routing', detail: 'Distributes network flows across multiple equal-cost paths simultaneously; requires withdrawing failed next hops to prevent black holes.' },
+  { term: 'BGP Black Hole', category: 'Networking', short: 'Traffic routed into a dead path', detail: 'Occurs when a router continues advertising a next hop whose physical uplink is down, silently dropping packets.' },
+  { term: 'DORA', category: 'Networking', short: 'Discover, Offer, Request, Acknowledge', detail: 'The four-packet handshake a client and DHCP server execute to lease an IPv4 address.' },
+  { term: 'DHCP Relay', category: 'Networking', short: 'Cross-VLAN DHCP forwarder', detail: 'Forwards broadcast DHCP Discover packets from a client VLAN (like provisioning VLAN 120) to a central DHCP server.' },
+  { term: 'PXE Boot', category: 'Networking', short: 'Preboot Execution Environment', detail: 'Allows bare-metal servers to boot an OS installer over the network using DHCP options (boot filename) and TFTP/HTTP.' },
+  { term: 'Fencing / Draining', category: 'Operations', short: 'Safe workload isolation', detail: 'Moving live workloads off a degraded node and isolating it from the cluster before performing physical maintenance.' },
+  { term: 'Blameless Postmortem', category: 'Operations', short: 'Learning-focused incident review', detail: 'Documents root cause, timeline, and systemic improvements without blaming individuals so the team prevents repeat outages.' },
+  { term: 'Cascade Failure', category: 'Operations', short: 'Multi-system domino outage', detail: 'When one degraded component overloads redundant peers or triggers simultaneous alerts across multiple tenants.' },
 ];

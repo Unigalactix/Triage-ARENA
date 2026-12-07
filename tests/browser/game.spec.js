@@ -37,7 +37,7 @@ test('mission control renders without errors and all seven workspaces work', asy
 
 test('optics incident can be diagnosed, repaired, retested, closed, and restored from save', async ({ page }) => {
   await start(page);
-  await page.locator('[data-incident="INC-1001"]').click();
+  await page.locator('.queue-row[data-incident="INC-1001"]').click();
   await own(page);
   await isolate(page, 'Physical hardware');
   await expect(page.locator('.domain-card.chosen')).toContainText('Physical hardware');
@@ -177,4 +177,41 @@ test('promoted careers render larger halls and isolate simultaneous cross-tenant
   await expect(page.locator('.tenant-label')).toHaveText('Atlas compute / B-08');
   await expect(page.locator('.incident-context h2')).toHaveText('Rack B-08 lost power feed A');
   await expect(page.locator('.selected-rack')).toHaveAttribute('data-rack', 'B-08');
+});
+
+test('full-screen desktop stage fits viewport, CLI runs commands, cutaway selects modules, and Academy awards XP', async ({ page }) => {
+  const dims = await page.evaluate(() => ({
+    scrollH: document.documentElement.scrollHeight,
+    innerH: window.innerHeight,
+    scrollW: document.documentElement.scrollWidth,
+    innerW: window.innerWidth,
+  }));
+  expect(dims.scrollH).toBeLessThanOrEqual(dims.innerH);
+  expect(dims.scrollW).toBeLessThanOrEqual(dims.innerW);
+
+  await start(page);
+  await page.locator('.queue-row[data-incident="INC-1001"]').click();
+  await own(page);
+  await page.locator('#cli-input').fill('journalctl');
+  await page.locator('#cli-input').press('Enter');
+  await page.locator('#cli-input').fill('show optics');
+  await page.locator('#cli-input').press('Enter');
+  await page.locator('#cli-input').fill('diagnose hardware');
+  await page.locator('#cli-input').press('Enter');
+  await expect(page.locator('.domain-card.chosen')).toContainText('Physical hardware');
+
+  await page.getByRole('button', { name: 'Dispatch physical technician' }).click();
+  await page.locator('[data-pick-comp="pcie"]').click();
+  await expect(page.locator('#component')).toHaveValue('pcie');
+  await page.locator('[data-pick-comp="optic"]').click();
+  await expect(page.locator('#component')).toHaveValue('optic');
+
+  await page.getByRole('button', { name: /Field guide/ }).click();
+  await page.getByRole('tab', { name: /Certification Quiz/ }).click();
+  await page.locator('[data-quiz-answer="q1"][data-choice="1"]').click();
+  await expect(page.locator('.career-top')).toContainText('15 XP');
+  await page.getByRole('tab', { name: /SRE Glossary/ }).click();
+  await page.locator('#glossary-search').fill('ECMP');
+  await expect(page.locator('.glossary-card')).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/academy-glossary.png', fullPage: true });
 });

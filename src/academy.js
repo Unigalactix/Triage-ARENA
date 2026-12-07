@@ -1,0 +1,108 @@
+import { GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
+
+const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+export function academyMarkup(game, state, icon, button) {
+  const { tab, glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
+  const masteredLessons = game.academy?.lessons || [];
+  const masteredQuizzes = game.academy?.quizzes || [];
+  const categories = ['All', ...new Set(GLOSSARY.map(item => item.category))];
+  const filteredGlossary = GLOSSARY.filter(item => {
+    const catOk = glossaryCategory === 'All' || item.category === glossaryCategory;
+    const q = glossaryQuery.trim().toLowerCase();
+    const textOk = !q || item.term.toLowerCase().includes(q) || item.short.toLowerCase().includes(q) || item.detail.toLowerCase().includes(q);
+    return catOk && textOk;
+  });
+
+  return `<div class="academy-shell">
+    <div class="academy-header">
+      <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
+        <button role="tab" aria-selected="${tab === 'lessons'}" class="academy-tab ${tab === 'lessons' ? 'active' : ''}" data-academy-tab="lessons">${icon('book')} Interactive Lessons <span class="tab-pill">${masteredLessons.length}/${LESSONS.length}</span></button>
+        <button role="tab" aria-selected="${tab === 'quiz'}" class="academy-tab ${tab === 'quiz' ? 'active' : ''}" data-academy-tab="quiz">${icon('flag')} Certification Quiz <span class="tab-pill">${masteredQuizzes.length}/${QUIZZES.length}</span></button>
+        <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('terminal')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
+      </div>
+      <div class="academy-actions">
+        ${button('Postmortem journal ' + icon('arrow'), 'journal', 'btn secondary')}
+        ${button('Reset career', 'reset', 'text-btn danger')}
+      </div>
+    </div>
+
+    ${tab === 'lessons' ? `<div class="academy-body lessons-grid">
+      <aside class="panel academy-sidebar">
+        <span class="eyebrow">LEARNING TRACK</span>
+        <h2>Learn by doing.<br>Master the craft.</h2>
+        <p>Each interactive lesson includes a real-world command pattern, a common on-call pitfall, and a comprehension check worth <strong>+15 XP</strong>.</p>
+        <div class="rank-list">
+          ${RANKS.map((rank, index) => `<div class="rank-row ${game.xp >= rank.xp ? 'earned' : ''}"><span>${game.xp >= rank.xp ? icon('check') : '0' + (index + 1)}</span><div><strong>${rank.name}</strong><small>${rank.xp.toLocaleString()} XP · ${rank.unlock}</small></div></div>`).join('')}
+        </div>
+        <div class="callout">${icon('shield')} Simulated training environment. Real operations require site SOPs, change control, and qualified personnel.</div>
+      </aside>
+      <section class="lessons-list">
+        ${LESSONS.map((lesson, idx) => {
+          const done = masteredLessons.includes(lesson.id);
+          const fb = lessonFeedback[lesson.id];
+          return `<details class="panel lesson-card" ${idx === 0 ? 'open' : ''}>
+            <summary>
+              <span class="lesson-num ${done ? 'done' : ''}">${done ? icon('check') : String(idx + 1).padStart(2, '0')}</span>
+              <div><span class="lesson-cat">${escape(lesson.category)}</span><h3>${escape(lesson.title)}</h3></div>
+              <span class="lesson-xp">${done ? 'MASTERED' : '+15 XP'}</span>
+            </summary>
+            <div class="lesson-content">
+              <p>${escape(lesson.body)}</p>
+              <div class="lesson-meta-grid">
+                <div class="lesson-box cmd-box"><span>REAL-WORLD PATTERN</span><code>${escape(lesson.command)}</code></div>
+                <div class="lesson-box pitfall-box"><span>COMMON PITFALL</span><p>${escape(lesson.pitfall)}</p></div>
+              </div>
+              <div class="lesson-check">
+                <strong>Check your understanding:</strong>
+                <p>${escape(lesson.check.question)}</p>
+                <div class="check-options">
+                  ${lesson.check.options.map((opt, optIdx) => `<button class="check-opt" data-lesson-check="${lesson.id}" data-choice="${optIdx}">${escape(opt)}</button>`).join('')}
+                </div>
+                ${fb ? `<div class="quiz-feedback ${fb.ok ? 'ok' : 'bad'}"><strong>${escape(fb.message)}</strong><p>${escape(fb.explanation)}</p></div>` : ''}
+              </div>
+            </div>
+          </details>`;
+        }).join('')}
+      </section>
+    </div>` : ''}
+
+    ${tab === 'quiz' ? `<div class="academy-body quiz-grid">
+      <div class="quiz-banner panel">
+        <div><span class="eyebrow">INTERACTIVE CERTIFICATION ARENA</span><h2>Test your triage instincts.</h2><p>Answer realistic incident questions to earn <strong>+15 XP</strong> per mastered topic and prepare for Lead Systems Architect cascade shifts.</p></div>
+        <div class="quiz-score-pill"><strong>${masteredQuizzes.length} / ${QUIZZES.length}</strong><span>MASTERED</span></div>
+      </div>
+      <div class="quiz-cards">
+        ${QUIZZES.map((quiz, idx) => {
+          const done = masteredQuizzes.includes(quiz.id);
+          const fb = quizFeedback[quiz.id];
+          return `<article class="panel quiz-card ${done ? 'mastered' : ''}">
+            <div class="quiz-head"><span class="lesson-cat">${escape(quiz.category)}</span><span class="lesson-xp">${done ? '✓ MASTERED' : `Q${idx + 1} · +15 XP`}</span></div>
+            <h3>${escape(quiz.question)}</h3>
+            <div class="check-options">
+              ${quiz.options.map((opt, optIdx) => `<button class="check-opt" data-quiz-answer="${quiz.id}" data-choice="${optIdx}">${escape(opt)}</button>`).join('')}
+            </div>
+            ${fb ? `<div class="quiz-feedback ${fb.ok ? 'ok' : 'bad'}"><strong>${escape(fb.message)}</strong><p>${escape(fb.explanation)}</p></div>` : ''}
+          </article>`;
+        }).join('')}
+      </div>
+    </div>` : ''}
+
+    ${tab === 'glossary' ? `<div class="academy-body glossary-shell">
+      <div class="glossary-controls panel">
+        <label class="sr-only" for="glossary-search">Search glossary terms</label>
+        <input id="glossary-search" type="search" placeholder="Search 24 SRE & data center terms (e.g., MCE, ECMP, DORA, CRR, SLA)..." value="${escape(glossaryQuery)}">
+        <div class="glossary-filters">
+          ${categories.map(cat => `<button class="filter-pill ${glossaryCategory === cat ? 'active' : ''}" data-glossary-cat="${escape(cat)}">${escape(cat)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="glossary-grid">
+        ${filteredGlossary.length ? filteredGlossary.map(item => `<article class="panel glossary-card">
+          <div class="glossary-head"><h3>${escape(item.term)}</h3><span class="lesson-cat">${escape(item.category)}</span></div>
+          <strong>${escape(item.short)}</strong>
+          <p>${escape(item.detail)}</p>
+        </article>`).join('') : '<div class="panel empty-state"><h3>No matching terms found.</h3><p>Try searching for MCE, ECMP, DORA, CRR, or switch to All categories.</p></div>'}
+      </div>
+    </div>` : ''}
+  </div>`;
+}
