@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli } from '../src/engine.js';
+import { askAssistant } from '../src/assistant.js';
 import { MATRIX_CARDS } from '../src/content.js';
 
 function setup(caseId = 'optic', tick = 0) {
@@ -383,4 +384,14 @@ test('onboarding completion and multi-level shadow checks award XP once and pers
   command(game, null, 'next');
   assert.equal(game.academy.onboardingDone, true);
   assert.deepEqual(game.academy.shadowed, ['level1', 'level2', 'level3']);
+});
+
+test('live SRE assistant answers next steps, priority ranking, logs, glossary, and rank progression', () => {
+  const game = newGame();
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'What is my next step?').answer, /Start shift/);
+  command(game, null, 'start');
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'Which incident first?').answer, /INC-1002/);
+  assert.match(askAssistant(game, 'INC-1001', 'diagnostics', 'Which logs should I check?').answer, /journalctl/);
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain ECMP').answer, /Equal-Cost Multi-Path/);
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'How do I rank up?').answer, /400 more XP/);
 });

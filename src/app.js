@@ -1,4 +1,5 @@
 import { academyMarkup } from './academy.js';
+import { askAssistant, assistantMarkup } from './assistant.js';
 import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
 import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH } from './engine.js';
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup } from './floor.js';
@@ -27,6 +28,10 @@ let academyState = { tab: 'lessons', glossaryQuery: '', glossaryCategory: 'All',
 let onboarding = { active: false, step: 0 };
 let shadowState = { levelId: 'level1', stepIndex: 0, playing: false, feedback: {} };
 let shadowTimer = null;
+let assistantState = {
+  open: false,
+  messages: [{ role: 'bot', text: 'Hi engineer! I watch your live shift state. Ask me **"What is my next step?"**, **"Which incident first?"**, **"Which logs should I check?"**, or **"Explain ECMP / MCE / CRR"** anytime!', actions: [] }],
+};
 
 try {
   const saved = localStorage.getItem(STORAGE);
@@ -233,6 +238,7 @@ function render() {
           ${id === 'board' && data.open ? `<span class="dock-badge">${data.open}</span>` : ''}
         </button>`).join('')}
       </nav>
+      ${assistantMarkup(assistantState, icon)}
     </div>`;
 
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
@@ -519,6 +525,21 @@ function selectIncident(id, route = true) {
   else render();
 }
 
+function handleAssistantQuestion(question) {
+  const q = String(question || '').trim();
+  if (!q) return;
+  assistantState.open = true;
+  assistantState.messages.push({ role: 'user', text: q });
+  const reply = askAssistant(game, selectedItem()?.id, view, q);
+  assistantState.messages.push({ role: 'bot', text: reply.answer, actions: reply.actions });
+  assistantState.messages = assistantState.messages.slice(-20);
+  playSfx('click');
+  render();
+  const box = $('#assistant-scroll');
+  if (box) box.scrollTop = box.scrollHeight;
+  $('#assistant-input')?.focus();
+}
+
 function handleCliCommand(raw) {
   const res = runCli(game, selectedItem()?.id, raw);
   cliHistory.push({ cmd: raw, out: res.output || res.message, ok: res.ok });
@@ -572,6 +593,8 @@ document.addEventListener('click', event => {
   }
   const cliChip = event.target.closest('[data-cli-chip]');
   if (cliChip) { handleCliCommand(cliChip.dataset.cliChip); return; }
+  const assistantChip = event.target.closest('[data-assistant-q]');
+  if (assistantChip) { handleAssistantQuestion(assistantChip.dataset.assistantQ); return; }
   const shadowLevel = event.target.closest('[data-shadow-level]');
   if (shadowLevel) { stopShadowPlay(); shadowState.levelId = shadowLevel.dataset.shadowLevel; shadowState.stepIndex = 0; playSfx('click'); render(); return; }
   const shadowStep = event.target.closest('[data-shadow-step]');
@@ -604,6 +627,13 @@ document.addEventListener('click', event => {
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
   if (action === 'fullscreen') { toggleFullscreen(); return; }
+  if (action === 'assistant-toggle') {
+    assistantState.open = !assistantState.open;
+    playSfx('click');
+    render();
+    if (assistantState.open) $('#assistant-input')?.focus();
+    return;
+  }
   if (action === 'ob-start') { onboarding = { active: true, step: 0 }; syncOnboardingProgress(); playSfx('click'); render(); return; }
   if (action === 'ob-prev') { onboarding.step = Math.max(0, onboarding.step - 1); playSfx('click'); render(); return; }
   if (action === 'ob-next') { onboarding.step = Math.min(ONBOARDING_STEPS.length - 1, onboarding.step + 1); playSfx('click'); render(); return; }
@@ -685,6 +715,11 @@ document.addEventListener('submit', event => {
     const input = $('#cli-input');
     const cmd = input?.value.trim();
     if (cmd) { input.value = ''; handleCliCommand(cmd); }
+  } else if (event.target.id === 'assistant-form') {
+    event.preventDefault();
+    const input = $('#assistant-input');
+    const q = input?.value.trim();
+    if (q) { input.value = ''; handleAssistantQuestion(q); }
   }
 });
 

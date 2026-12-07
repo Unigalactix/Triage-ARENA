@@ -236,3 +236,14 @@ test('onboarding tutorial guides players and Shadow Mode demonstrates all 3 tria
   await page.locator('[data-shadow-check="level3"][data-choice="0"]').click();
   await expect(page.locator('.career-top')).toContainText('45 XP');
 });
+
+test('live SRE assistant answers live next-step questions and glossary lookups', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Open Live SRE Assistant' }).click();
+  await page.locator('[data-assistant-q="Which incident first?"]').click();
+  await expect(page.locator('.assistant-messages')).toContainText('INC-1002');
+  await page.locator('#assistant-input').fill('Explain DORA');
+  await page.locator('#assistant-input').press('Enter');
+  await expect(page.locator('.assistant-messages')).toContainText('Discover, Offer, Request, Acknowledge');
+  await page.screenshot({ path: 'test-results/live-assistant.png', fullPage: true });
+});
