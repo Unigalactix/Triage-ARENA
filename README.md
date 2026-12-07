@@ -6,6 +6,8 @@ An original, static simulation and puzzle-strategy game about software triage an
 
 **Play:** https://unigalactix.github.io/Triage-ARENA/
 
+**Reference Notebook:** [Google NotebookLM Study Reference](https://notebook.google.com/notebook/fe2a5b53-3c8c-4d94-8e61-73dffdadfaa9)
+
 Inspired by the learn-by-doing career-simulator idea of [SDE-ARENA](https://github.com/Unigalactix/SDE-ARENA). All implementation, interface artwork, scenarios, and assets here are original; no source or assets were copied.
 
 ## The game

@@ -22,6 +22,7 @@ export function academyMarkup(game, state, icon, button) {
         <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('terminal')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
       </div>
       <div class="academy-actions">
+        <a class="btn secondary" href="https://notebook.google.com/notebook/fe2a5b53-3c8c-4d94-8e61-73dffdadfaa9" target="_blank" rel="noopener noreferrer">${icon('book')} Reference Notebook ↗</a>
         ${button('Postmortem journal ' + icon('arrow'), 'journal', 'btn secondary')}
         ${button('Reset career', 'reset', 'text-btn danger')}
       </div>
@@ -35,6 +36,7 @@ export function academyMarkup(game, state, icon, button) {
         <div class="rank-list">
           ${RANKS.map((rank, index) => `<div class="rank-row ${game.xp >= rank.xp ? 'earned' : ''}"><span>${game.xp >= rank.xp ? icon('check') : '0' + (index + 1)}</span><div><strong>${rank.name}</strong><small>${rank.xp.toLocaleString()} XP · ${rank.unlock}</small></div></div>`).join('')}
         </div>
+        <div class="callout">${icon('book')} Companion study material: <a class="ref-link" href="https://notebook.google.com/notebook/fe2a5b53-3c8c-4d94-8e61-73dffdadfaa9" target="_blank" rel="noopener noreferrer">Open Google Notebook Reference ↗</a></div>
         <div class="callout">${icon('shield')} Simulated training environment. Real operations require site SOPs, change control, and qualified personnel.</div>
       </aside>
       <section class="lessons-list">
