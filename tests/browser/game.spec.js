@@ -1,0 +1,180 @@
+import { test, expect } from '@playwright/test';
+
+async function start(page) {
+  await page.getByRole('button', { name: 'Start shift', exact: true }).click();
+  await page.getByRole('button', { name: "Let's take the watch" }).click();
+}
+async function own(page) {
+  await page.getByRole('button', { name: 'Take ownership', exact: true }).click();
+  await page.getByRole('button', { name: 'Begin investigation', exact: true }).click();
+}
+async function isolate(page, kind) {
+  await page.getByRole('button', { name: /Service logs systemctl/ }).click();
+  await page.getByRole('button', { name: /BMC event log/ }).click();
+  await page.getByRole('button', { name: kind, exact: false }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+});
+
+test('mission control renders without errors and all seven workspaces work', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await expect(page.getByRole('heading', { name: 'Keep the lights on.' })).toBeVisible();
+  await expect(page.locator('.queue-row')).toHaveCount(3);
+  await page.screenshot({ path: 'test-results/mission-control-desktop.png', fullPage: true });
+  for (const name of ['Defect lifecycle', 'Severity lab', 'Diagnostics', 'Data center', 'Network lab', 'Field guide', 'Mission control']) {
+    await page.getByRole('button', { name, exact: false }).first().click();
+    await expect(page.locator('h1')).toBeVisible();
+    if (['Defect lifecycle', 'Diagnostics', 'Data center', 'Network lab'].includes(name)) {
+      await page.screenshot({ path: `test-results/${name.replaceAll(' ', '-').toLowerCase()}.png`, fullPage: true });
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test('optics incident can be diagnosed, repaired, retested, closed, and restored from save', async ({ page }) => {
+  await start(page);
+  await page.locator('[data-incident="INC-1001"]').click();
+  await own(page);
+  await isolate(page, 'Physical hardware');
+  await expect(page.locator('.domain-card.chosen')).toContainText('Physical hardware');
+  await page.getByRole('button', { name: 'Dispatch physical technician' }).click();
+  await page.getByRole('button', { name: /Clean \/ inspect/ }).click();
+  await expect(page.locator('.status-tag').first()).toHaveText('Fixed');
+  await page.getByRole('button', { name: 'Move to Retest', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close incident' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Run verification', exact: true }).click();
+  await page.getByRole('button', { name: 'Close incident', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Contamination on an optical connector');
+  await page.getByRole('button', { name: 'Back to the shift' }).click();
+  await expect(page.locator('.career-top')).toContainText('85 XP');
+  await expect(page.locator('[data-stat="avoided"]')).toHaveText('$1,800');
+  await page.reload();
+  await expect(page.locator('.career-top')).toContainText('85 XP');
+  await expect(page.getByText('Shift paused. Your clock', { exact: false })).toBeVisible();
+  await expect(page.locator('.status-tag').first()).toHaveText('Closed');
+});
+
+test('invalid drag shortcut explains the lifecycle and accessible buttons advance it', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: /Defect lifecycle/ }).click();
+  const ticket = page.locator('[data-ticket="INC-1001"]');
+  await ticket.dragTo(page.locator('[data-stage="Closed"]'));
+  await expect(page.getByRole('dialog')).toContainText('Follow the lifecycle');
+  await page.getByRole('button', { name: 'Back to the shift' }).click();
+  await ticket.dragTo(page.locator('[data-stage="Assigned"]'));
+  await expect(page.locator('[data-stage="Assigned"] [data-ticket="INC-1001"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Begin investigation', exact: true }).click();
+  await expect(page.locator('[data-stage="Open"] [data-ticket="INC-1001"]')).toBeVisible();
+});
+
+test('rating form survives arrivals, explains S4/P1, and times out on the next round', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: /Severity lab/ }).click();
+  await page.getByRole('button', { name: 'Start a round' }).click();
+  await page.locator('input[name="severity"][value="4"]').check();
+  await page.clock.runFor(20000);
+  await expect(page.locator('input[name="severity"][value="4"]')).toBeChecked();
+  await page.locator('input[name="priority"][value="1"]').check();
+  await page.getByRole('button', { name: 'Lock in ratings' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Correct: S4 / P1 +20 XP');
+  await page.getByRole('button', { name: 'Back to the shift' }).click();
+  await page.getByRole('button', { name: 'Next scenario' }).click();
+  await page.clock.runFor(25000);
+  await expect(page.getByRole('dialog')).toContainText('Time expired');
+  await expect(page.locator('.career-top')).toContainText('20 XP');
+});
+
+test('hardware selection persists across multi-step CRR repairs', async ({ page }) => {
+  await start(page);
+  await page.clock.runFor(20000);
+  await page.getByRole('button', { name: /Diagnostics/ }).click();
+  await page.locator('#incident-picker').selectOption('INC-1004');
+  await own(page);
+  await isolate(page, 'Physical hardware');
+  await page.getByRole('button', { name: 'Dispatch physical technician' }).click();
+  await expect(page.locator('#component')).toHaveValue('ram');
+  for (const name of [/Clean \/ inspect/, /^02 Reseat/, /^03 Replace/]) {
+    await page.getByRole('button', { name }).click();
+    await expect(page.locator('#component')).toHaveValue('ram');
+  }
+  await expect(page.locator('.status-tag').first()).toHaveText('Fixed');
+  await expect(page.locator('.budget-meter')).toContainText('$450 spent');
+});
+
+test('network provisioning can be completed through the live UI', async ({ page }) => {
+  await start(page);
+  await page.clock.runFor(60000);
+  await page.getByRole('button', { name: /Diagnostics/ }).click();
+  await page.locator('#incident-picker').selectOption('INC-1006');
+  await own(page);
+  await isolate(page, 'Configuration A setting');
+  await page.getByRole('button', { name: 'Investigate network path' }).click();
+  for (const name of [/Correct DHCP relay/, /^Discover$/, /^Offer$/, /^Request$/, /^Acknowledge$/, /Set PXE boot filename/, /Restore DNS resolver/, /Run end-to-end boot probe/]) {
+    await page.getByRole('button', { name }).click();
+  }
+  await expect(page.locator('.status-tag').first()).toHaveText('Fixed');
+  await page.getByRole('button', { name: 'Move to Retest', exact: true }).click();
+  await page.getByRole('button', { name: 'Run verification', exact: true }).click();
+  await page.getByRole('button', { name: 'Close incident', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('provisioning chain');
+});
+
+test('mobile layouts fit and navigation remains accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/mission-control-mobile.png', fullPage: true });
+  for (const view of ['Mission control', 'Defect lifecycle', 'Severity lab', 'Diagnostics', 'Data center', 'Network lab', 'Field guide']) {
+    const nav = page.getByRole('button', { name: view, exact: false }).first();
+    await nav.scrollIntoViewIfNeeded();
+    await nav.click();
+    const widths = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
+    expect(widths.content, `overflow in ${view}`).toBeLessThanOrEqual(widths.viewport);
+  }
+});
+
+test('corrupt local saves warn visibly instead of silently overwriting progress', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('triage-arena.career.v1', '{broken'));
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('could not be loaded');
+  await page.getByRole('button', { name: 'Start shift', exact: true }).click();
+  await page.getByRole('button', { name: "Let's take the watch" }).click();
+  expect(await page.evaluate(() => localStorage.getItem('triage-arena.career.v1'))).toBe('{broken');
+});
+
+test('ending and preparing a shift is persistent and resets only shift-local metrics', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'End shift', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End shift', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Shift 1 handed over.');
+  await page.getByRole('button', { name: 'Prepare next shift' }).click();
+  await expect(page.locator('.page-heading')).toContainText('SHIFT 02');
+  await page.reload();
+  await expect(page.locator('.page-heading')).toContainText('SHIFT 02');
+  await expect(page.getByRole('button', { name: 'Start shift', exact: true })).toBeVisible();
+});
+
+test('promoted careers render larger halls and isolate simultaneous cross-tenant incidents', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { newGame, command } = await import('/src/engine.js');
+    const promoted = newGame();
+    promoted.xp = 1000;
+    command(promoted, null, 'start');
+    command(promoted, null, 'end');
+    command(promoted, null, 'next');
+    localStorage.setItem('test-promoted-save', JSON.stringify(promoted));
+  });
+  const saved = await page.evaluate(() => localStorage.getItem('test-promoted-save'));
+  await page.addInitScript(value => localStorage.setItem('triage-arena.career.v1', value), saved);
+  await page.reload();
+  await expect(page.locator('[data-rack]')).toHaveCount(16);
+  await start(page);
+  await page.clock.runFor(125000);
+  await page.getByRole('button', { name: /Data center/ }).click();
+  await page.locator('#incident-picker').selectOption('INC-1012');
+  await expect(page.locator('.tenant-label')).toHaveText('Atlas compute / B-08');
+  await expect(page.locator('.incident-context h2')).toHaveText('Rack B-08 lost power feed A');
+  await expect(page.locator('.selected-rack')).toHaveAttribute('data-rack', 'B-08');
+});

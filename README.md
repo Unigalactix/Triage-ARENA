@@ -1,0 +1,89 @@
+# Triage ARENA
+
+**Your shift. Your infrastructure. Keep the lights on.**
+
+An original, static simulation and puzzle-strategy game about software triage and hyperscale infrastructure reliability. Play an on-call engineer managing application defects, a hybrid cloud, and a physical data hall.
+
+**Play:** https://unigalactix.github.io/Triage-ARENA/
+
+Inspired by the learn-by-doing career-simulator idea of [SDE-ARENA](https://github.com/Unigalactix/SDE-ARENA). All implementation, interface artwork, scenarios, and assets here are original; no source or assets were copied.
+
+## The game
+
+- **Mission control:** A live incident queue, deadlines, shift clock, activity stream, and interactive isometric rack map.
+- **Defect lifecycle:** Drag tickets through New -> Assigned -> Open -> Fixed -> Retest -> Closed, or use equivalent accessible buttons. Link duplicates to a matching canonical report; reject invalid reports only after collecting evidence. Reopen failed retests.
+- **Severity lab:** Timed scenarios teach technical impact versus business urgency. Includes the Black Friday typo and the internal export crash. The field guide defines the game's S1-S4 / P1-P3 rubric.
+- **Diagnostic workbench:** A simulated terminal exposes service logs, MCE/EDAC/PCIe evidence, BMC/IPMI SEL, and optical telemetry. Correlate at least two sources before diagnosing code, configuration, or hardware.
+- **Physical data center:** Select alerted racks, manage a technician budget, and follow clean/inspect -> reseat -> replace on optics, RAM, and PCIe cards. Preserve A/B power redundancy; a safety interlock explains dangerous decisions.
+- **Network lab:** Withdraw a failed ECMP next hop, repair and test its uplink, then advertise it again. Repair DHCP relay configuration, complete DORA in order, and validate PXE and DNS.
+- **Career:** Junior Triage Analyst -> SRE Triage Engineer (400 XP) -> Lead Systems Architect (1,000 XP). Higher ranks expand the interactive data hall from 8 to 12 to 16 racks, unlock new rack locations, and introduce faster incident arrivals and simultaneous cross-tenant cascade failures.
+- **Learning feedback:** Evidence-led postmortems explain mistakes and successful fixes. A persistent journal and ten field-guide entries connect each action to the underlying concept.
+
+### Play a shift
+
+1. Select **Start shift**. One real second is one simulated minute; a shift lasts 240 minutes.
+2. Select an incident, **Take ownership**, then **Begin investigation**.
+3. Use **Diagnostics** to inspect two sources and isolate the fault domain.
+4. Apply an appropriate workbench, physical, or network mitigation.
+5. Move the ticket to **Retest**, **Run verification**, then **Close incident**.
+6. Watch the queue and SLAs; practice the Severity lab between repairs. End the shift to see the handover report.
+
+Each incident has **12 investigation energy**. Inspections and diagnosis cost 1, most repairs cost 2, and network operations cost 1. Re-reading collected evidence is free. At 4 energy or less, escalation restores 4 energy but advances every deadline by 10 simulated minutes. More reports arrive during a shift.
+
+Use **Pause** freely. Dialogs, a hidden tab, and a restored session freeze time; background tabs do not accumulate missed time. A restored active shift requires explicit resume.
+
+**Keyboard:** `1`-`7` switches workspaces; `Space` pauses/resumes outside form controls. Racks support `Tab` + `Enter`/`Space`. All drag-and-drop actions have button alternatives. Reduced-motion preferences are respected.
+
+### Metrics and progression
+
+- **MTTR:** Mean simulated minutes from report arrival to successful closure or evidence-led disposition.
+- **SLA compliance:** On-time resolved reports divided by reports already resolved or breached; at handover, all arrived unresolved reports count as misses. The SLA boundary is inclusive.
+- **Replacement cost avoided:** A training estimate credited for verified resolutions (not audited financial savings). The hardware budget separately records actual simulated replacement spending.
+- **Service uptime:** The share of elapsed shift minutes without an unmitigated S1 application outage. This is a simplified service-level training indicator, not a production infrastructure availability SLI.
+- Verified closures grant **70 XP**, plus **15 XP** inside SLA. Valid duplicate/invalid dispositions grant **45 XP**. Each new correctly rated scenario grants **20 XP once per career**, so repeating the lab cannot farm promotions.
+
+Ten base incident patterns cover dirty optics, a checkout regression, an identity config mismatch, uncorrectable ECC, a degraded ECMP path, DHCP/PXE/DNS, a lost power feed, an unseated PCIe card, duplicates, and invalid reports. Lead shifts add a simultaneous three-incident cascade.
+
+## Run locally
+
+The site uses native browser ES modules, CSS, and original inline SVG. No backend, account, API key, external font, CDN, or production dependency is required.
+
+```powershell
+npm ci
+npm start
+```
+
+Open http://127.0.0.1:4173. Node.js 22+ is required for the local tooling. GitHub Pages serves the static files directly; no build step or runtime Node.js is needed.
+
+### Verify
+
+```powershell
+npm test
+npm run test:browser
+```
+
+Engine tests use Node's built-in runner. Browser tests use Playwright with the **locally installed Microsoft Edge** (`channel: msedge`), covering the complete optics lifecycle, drag routing, rating timers, RAM CRR, network provisioning, mobile layouts, persistence, and handovers. Install Edge if it is not already available; no Playwright browser download is needed. The test runner starts and stops its own local server.
+
+## GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) runs engine tests and deploys only the static game files after pushes to `main`.
+
+Repository settings: **Settings -> Pages -> Source: GitHub Actions**. The workflow needs `pages: write` and `id-token: write` (declared in the workflow). No secrets are used. Relative asset paths support hosting under `/Triage-ARENA/`.
+
+## Persistence and privacy
+
+Career XP, the active shift, the rating history, and the postmortem journal autosave to this origin's `localStorage` key `triage-arena.career.v1`. No analytics or network calls are made by the game. Saves are local to the browser and device, not synced to GitHub. Corrupt or incompatible saves produce a visible warning and are preserved until the player explicitly resets. Storage failures are surfaced visibly.
+
+## Training, not an operational runbook
+
+All commands, tickets, sites, and hardware actions are fictional simulations. The game never executes shell commands or connects to infrastructure. Real work requires organization-approved runbooks, change control, qualified staff, workload draining, ESD controls, and safe isolation. In particular, never infer electrical or live-hardware maintenance instructions from a game.
+
+## Project layout
+
+- `src/engine.js`: DOM-independent shift simulation, lifecycle guards, repairs, scoring, and save validation.
+- `src/content.js`: Incident evidence, lessons, rating scenarios, and progression.
+- `src/app.js`: Accessible game interface, original SVG data hall, local saves, and timer orchestration.
+- `styles.css`: Responsive command-center UI, including reduced-motion support.
+- `tests/`: Engine and Edge gameplay regression tests.
+
+MIT licensed. Created for Unigalactix.

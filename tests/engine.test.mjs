@@ -1,0 +1,337 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { advance, caseFor, command, finished, metrics, newGame, rankFor, restoreGame } from '../src/engine.js';
+import { MATRIX_CARDS } from '../src/content.js';
+
+function setup(caseId = 'optic', tick = 0) {
+  const game = newGame();
+  command(game, null, 'start');
+  advance(game, tick);
+  const item = game.incidents.find(entry => entry.caseId === caseId);
+  assert.ok(item, `case ${caseId} must have arrived at ${tick}`);
+  const run = (action, value) => command(game, item.id, action, value);
+  return { game, item, run };
+}
+function open(run) {
+  assert.ok(run('move', 'Assigned').ok);
+  assert.ok(run('move', 'Open').ok);
+}
+function diagnose(run, kind) {
+  run('inspect', 'journal');
+  run('inspect', 'bmc');
+  assert.ok(run('diagnose', kind).ok);
+}
+function close(run) {
+  assert.ok(run('move', 'Retest').ok);
+  assert.ok(run('verify').ok);
+  assert.ok(run('move', 'Closed').ok);
+}
+
+test('new shifts start with three alerts, scheduled arrivals, and a frozen pre-shift clock', () => {
+  const game = newGame();
+  advance(game, 50);
+  assert.equal(game.tick, 0);
+  assert.equal(game.incidents.length, 3);
+  assert.equal(game.schedule.length, 7);
+  assert.equal(command(game, game.incidents[0].id, 'inspect', 'journal').ok, false);
+  command(game, null, 'start');
+  advance(game, 20);
+  assert.equal(game.incidents.at(-1).caseId, 'ram');
+  command(game, null, 'pause');
+  advance(game, 30);
+  assert.equal(game.tick, 20);
+});
+
+test('lifecycle cannot skip a stage, fake a fix, or close before verification', () => {
+  const { item, run } = setup();
+  assert.equal(run('move', 'Closed').ok, false);
+  assert.equal(item.stage, 'New');
+  open(run);
+  assert.equal(run('move', 'Fixed').ok, false);
+  diagnose(run, 'hardware');
+  assert.ok(run('hardware', { component: 'optic', step: 'clean' }).ok);
+  assert.equal(item.stage, 'Fixed');
+  run('move', 'Retest');
+  assert.equal(run('move', 'Closed').ok, false);
+  run('verify');
+  assert.ok(run('move', 'Closed').ok);
+});
+
+test('optic cleaning resolves without replacement, earns exactly 85 XP, and records cost avoidance', () => {
+  const { game, item, run } = setup();
+  open(run); diagnose(run, 'hardware');
+  run('hardware', { component: 'optic', step: 'clean' });
+  close(run);
+  assert.equal(item.energy, 6);
+  assert.equal(game.spent, 0);
+  assert.equal(game.budget, 12000);
+  assert.equal(game.avoided, 1800);
+  assert.equal(game.xp, 85);
+  assert.equal(metrics(game).resolved, 1);
+  assert.equal(run('hardware', { component: 'optic', step: 'replace' }).ok, false);
+  assert.equal(game.xp, 85);
+});
+
+test('wrong motherboard replacement spends budget and explains root cause without resolving', () => {
+  const { game, item, run } = setup();
+  open(run); diagnose(run, 'hardware');
+  const result = run('hardware', { component: 'mainboard', step: 'replace' });
+  assert.equal(result.ok, false);
+  assert.match(result.debrief.explanation, /optical connector/);
+  assert.equal(game.spent, 2400);
+  assert.equal(game.budget, 9600);
+  assert.equal(item.repaired, false);
+});
+
+test('fault isolation requires two independent sources and wrong diagnoses consume energy', () => {
+  const { item, run } = setup('software');
+  open(run);
+  assert.equal(run('diagnose', 'code').ok, false);
+  run('inspect', 'journal');
+  run('inspect', 'journal');
+  assert.equal(item.evidence.length, 1);
+  assert.equal(item.energy, 10);
+  run('inspect', 'kernel');
+  assert.equal(run('diagnose', 'hardware').ok, false);
+  assert.equal(item.diagnosis, null);
+  assert.ok(run('diagnose', 'code').ok);
+  assert.equal(run('remedy', 'config').ok, false);
+  assert.equal(item.repaired, false);
+});
+
+for (const [caseId, kind, remedy] of [['software', 'code', 'rollback'], ['config', 'config', 'config']]) {
+  test(`${caseId}: correct mitigation passes independent retest`, () => {
+    const { game, item, run } = setup(caseId);
+    open(run); diagnose(run, kind);
+    assert.ok(run('remedy', remedy).ok);
+    close(run);
+    assert.ok(finished(item));
+    assert.equal(game.xp, 85);
+  });
+}
+
+for (const [caseId, tick, steps] of [['ram', 20, ['clean', 'reseat', 'replace']], ['pcie', 100, ['clean', 'reseat']]]) {
+  test(`${caseId}: follows CRR and stops at the effective step`, () => {
+    const { game, item, run } = setup(caseId, tick);
+    open(run); diagnose(run, 'hardware');
+    for (const step of steps) assert.ok(run('hardware', { component: caseId, step }).ok);
+    assert.equal(item.stage, 'Fixed');
+    close(run);
+    assert.equal(game.spent, caseId === 'ram' ? 450 : 0);
+  });
+}
+
+test('CRR prevents skipping directly to replacing the correct component', () => {
+  const { item, run } = setup('ram', 20);
+  open(run); diagnose(run, 'hardware');
+  assert.equal(run('hardware', { component: 'ram', step: 'replace' }).ok, false);
+  assert.equal(item.stage, 'Open');
+  assert.deepEqual(item.steps, []);
+});
+
+test('a failed retest can reopen a ticket without granting resolution XP', () => {
+  const { game, item, run } = setup();
+  open(run); diagnose(run, 'hardware'); run('hardware', { component: 'optic', step: 'clean' });
+  run('move', 'Retest');
+  assert.ok(run('move', 'Open').ok);
+  assert.equal(item.repaired, false);
+  assert.equal(item.verified, false);
+  assert.deepEqual(item.steps, []);
+  assert.equal(game.xp, 0);
+  assert.ok(run('hardware', { component: 'optic', step: 'clean' }).ok);
+  close(run);
+  assert.equal(game.xp, 85);
+});
+
+test('energy depletion is explicit; escalation adds energy and advances all deadlines', () => {
+  const { game, item, run } = setup();
+  open(run);
+  for (let i = 0; i < 12; i++) run('diagnose', 'hardware');
+  assert.equal(item.energy, 0);
+  assert.equal(run('inspect', 'bmc').ok, false);
+  assert.ok(run('escalate').ok);
+  assert.equal(item.energy, 4);
+  assert.equal(game.tick, 10);
+});
+
+test('power interlock preserves the last healthy feed; facilities restoration is verified', () => {
+  const { item, run } = setup('power', 80);
+  open(run); diagnose(run, 'hardware');
+  const unsafe = run('feed', 'disconnect-b');
+  assert.equal(unsafe.ok, false);
+  assert.match(unsafe.debrief.title, /Safety interlock/);
+  assert.equal(item.feedB, true);
+  assert.ok(run('feed', 'restore-a').ok);
+  assert.equal(item.feedA, true);
+  close(run);
+});
+
+test('fabric repair rejects advertising a dead path and restores both ECMP paths in order', () => {
+  const { item, run } = setup('network', 40);
+  open(run); diagnose(run, 'config');
+  assert.equal(run('network', 'advertise').ok, false);
+  assert.equal(run('network', 'repair-link').ok, false);
+  for (const action of ['withdraw', 'repair-link', 'advertise', 'test']) assert.ok(run('network', action).ok);
+  assert.equal(item.network.pathB, true);
+  close(run);
+});
+
+test('DHCP requires relay, ordered DORA, PXE, and DNS and fits exactly into 12 energy', () => {
+  const { item, run } = setup('dhcp', 60);
+  open(run); diagnose(run, 'config');
+  for (const action of ['relay', 'Discover', 'Offer', 'Request', 'Acknowledge', 'pxe', 'dns', 'test']) assert.ok(run('network', action).ok, action);
+  close(run);
+  assert.equal(item.energy, 0);
+});
+
+test('out-of-order DORA and a lease without a boot chain cannot resolve provisioning', () => {
+  const { item, run } = setup('dhcp', 60);
+  open(run); diagnose(run, 'config');
+  assert.equal(run('network', 'Discover').ok, false);
+  run('network', 'relay');
+  assert.equal(run('network', 'Offer').ok, false);
+  assert.deepEqual(item.network.dora, []);
+  assert.equal(run('network', 'test').ok, false);
+});
+
+test('duplicates need evidence and the matching canonical incident', () => {
+  const { game, item, run } = setup('duplicate', 120);
+  open(run);
+  assert.equal(run('dispose', { type: 'duplicate', canonical: 'INC-1002' }).ok, false);
+  run('inspect', 'journal');
+  assert.equal(run('dispose', { type: 'duplicate', canonical: 'INC-1001' }).ok, false);
+  assert.ok(run('dispose', { type: 'duplicate', canonical: 'INC-1002' }).ok);
+  assert.equal(item.stage, 'Duplicate');
+  assert.equal(item.canonical, 'INC-1002');
+  assert.equal(game.xp, 45);
+});
+
+test('invalid rejection is evidence-led and cannot dismiss a valid defect', () => {
+  const { item, run } = setup('invalid', 140);
+  open(run); run('inspect', 'journal');
+  assert.ok(run('dispose', { type: 'reject' }).ok);
+  assert.equal(item.stage, 'Rejected');
+  const valid = setup('software');
+  open(valid.run); valid.run('inspect', 'journal');
+  assert.equal(valid.run('dispose', { type: 'reject' }).ok, false);
+  assert.equal(valid.item.stage, 'Open');
+});
+
+test('SLA threshold is inclusive and expired open incidents reduce compliance', () => {
+  const { game, item, run } = setup();
+  open(run); diagnose(run, 'hardware'); run('hardware', { component: 'optic', step: 'clean' });
+  advance(game, caseFor(item).sla);
+  assert.equal(item.breached, false);
+  close(run);
+  assert.equal(game.xp, 85);
+  assert.equal(metrics(game).mttr, 85);
+  assert.ok(metrics(game).sla < 100);
+});
+
+test('late closure earns no SLA bonus and critical outage minutes stop after mitigation', () => {
+  const { game, item, run } = setup('software');
+  advance(game, 76);
+  assert.ok(item.breached);
+  const before = game.outageTicks;
+  open(run); diagnose(run, 'code'); run('remedy', 'rollback');
+  advance(game, 4);
+  assert.equal(game.outageTicks, before);
+  close(run);
+  assert.equal(game.xp, 70);
+  assert.equal(metrics(game).uptime, '5.0');
+});
+
+test('matrix scores separately, times out, prevents XP farming, and continues after 60 rounds', () => {
+  const { game } = setup();
+  for (let i = 0; i < 64; i++) {
+    assert.ok(command(game, null, 'matrix-start').ok);
+    const card = MATRIX_CARDS[i % MATRIX_CARDS.length];
+    assert.equal(game.matrix.index, i % MATRIX_CARDS.length);
+    assert.ok(command(game, null, 'matrix-answer', { severity: card.severity, priority: card.priority }).ok);
+  }
+  assert.equal(game.xp, 120);
+  command(game, null, 'matrix-start');
+  advance(game, 25);
+  assert.equal(game.matrix.active, false);
+  assert.match(game.debriefs[0].title, /Time expired/);
+  assert.equal(game.xp, 120);
+});
+
+test('shift end records unresolved SLA misses and carries career progression into harder shifts', () => {
+  const { game } = setup();
+  game.xp = 1000;
+  advance(game, 240);
+  assert.equal(game.phase, 'ended');
+  assert.equal(game.completedShifts, 1);
+  assert.equal(metrics(game).sla, 0);
+  assert.equal(rankFor(399).hall, '01');
+  assert.equal(rankFor(400).hall, '02');
+  assert.equal(rankFor(1000).hall, '03');
+  assert.ok(command(game, null, 'next').ok);
+  assert.equal(game.xp, 1000);
+  assert.equal(game.shift, 2);
+  assert.equal(game.phase, 'ready');
+  assert.equal(game.incidents.find(item => item.caseId === 'config').rack, 'B-05');
+  command(game, null, 'start');
+  advance(game, 125);
+  assert.equal(game.incidents.length, 13);
+  assert.equal(game.incidents.at(-1).tenant, 'Stratus cloud');
+  assert.equal(caseFor(game.incidents.at(-2)).title, 'Rack B-08 lost power feed A');
+});
+
+test('valid saves resume paused and malformed versions or incidents are rejected explicitly', () => {
+  const { game } = setup();
+  advance(game, 8);
+  const restored = restoreGame(JSON.stringify(game));
+  assert.equal(restored.tick, 8);
+  assert.equal(restored.paused, true);
+  assert.throws(() => restoreGame('{broken'), SyntaxError);
+  assert.throws(() => restoreGame(JSON.stringify({ ...game, version: 2 })), /unsupported/);
+  game.incidents[0].network = null;
+  assert.throws(() => restoreGame(JSON.stringify(game)), /incident data/);
+});
+
+test('a complete evidence-led shift can meet every SLA within the energy and hardware budgets', () => {
+  const game = newGame();
+  command(game, null, 'start');
+  for (let i = 0; i < MATRIX_CARDS.length; i++) {
+    command(game, null, 'matrix-start');
+    const card = MATRIX_CARDS[game.matrix.index];
+    command(game, null, 'matrix-answer', { severity: card.severity, priority: card.priority });
+  }
+  while (game.incidents.some(item => !finished(item)) || game.schedule.length) {
+    for (const item of game.incidents.filter(entry => !finished(entry))) {
+      const run = (action, value) => command(game, item.id, action, value);
+      const info = caseFor(item);
+      open(run);
+      if (info.kind === 'duplicate' || info.kind === 'invalid') {
+        run('inspect', 'journal');
+        assert.ok(run('dispose', { type: info.kind === 'duplicate' ? 'duplicate' : 'reject', canonical: 'INC-1002' }).ok);
+        continue;
+      }
+      diagnose(run, info.kind);
+      if (['rollback', 'config'].includes(info.repair)) assert.ok(run('remedy', info.repair).ok);
+      else if (['clean', 'reseat', 'replace'].includes(info.repair)) {
+        for (const step of ['clean', 'reseat', 'replace']) {
+          assert.ok(run('hardware', { component: info.component, step }).ok);
+          if (step === info.repair) break;
+        }
+      } else if (info.repair === 'power') assert.ok(run('feed', 'restore-a').ok);
+      else {
+        const actions = info.repair === 'fabric' ? ['withdraw', 'repair-link', 'advertise', 'test'] : ['relay', 'Discover', 'Offer', 'Request', 'Acknowledge', 'pxe', 'dns', 'test'];
+        for (const action of actions) assert.ok(run('network', action).ok);
+      }
+      close(run);
+      assert.ok(item.energy >= 0);
+    }
+    if (game.schedule.length) advance(game, game.schedule[0].at - game.tick);
+  }
+  command(game, null, 'end');
+  assert.deepEqual(metrics(game), { mttr: 0, sla: 100, uptime: '100.0', open: 0, resolved: 10 });
+  assert.equal(game.xp, 890);
+  assert.equal(game.spent, 450);
+  assert.equal(game.avoided, 9300);
+  command(game, null, 'next');
+  assert.equal(rankFor(game.xp).hall, '02');
+  assert.equal(game.incidents.find(item => item.caseId === 'config').rack, 'B-05');
+});
