@@ -1,5 +1,6 @@
 import { academyMarkup } from './academy.js';
 import { askAssistant, assistantMarkup } from './assistant.js';
+import { CAMPUS_ZONES, campusViewMarkup } from './campus.js';
 import { GUIDE, MATRIX_CARDS, PROMOTION_INTERVIEWS, RANKS, STAGES } from './content.js';
 import { advance, caseFor, command, currentRank, finished, getHint, metrics, newGame, promotionEligibility, restoreGame, runCli, SHIFT_LENGTH, tickMatrix } from './engine.js';
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup, rackPositions } from './floor.js';
@@ -26,6 +27,8 @@ let saveError = '';
 let toastTimer;
 let bootError = '';
 let drawerOpen = true;
+let floorMode = 'hall'; // 'hall' | 'campus'
+let campusState = { zoneId: 'server-hall', flows: { power: true, cooling: true, fiber: true } };
 let investigationOpen = false;
 let beginnerMode = true;
 let speedMode = 1; // 1 = Real-Time (10 real min = 1 sim hr; 40 min shift), 10 = Fast Drill (4 min shift)
@@ -311,8 +314,13 @@ function render() {
 }
 
 function floorStage(data, rank, urgent) {
+  if (floorMode === 'campus') return campusViewMarkup(game, campusState, icon);
   return `<div class="floor-world">
     <div class="floor-canvas-wrap">
+      <div class="floor-mode-switch">
+        <button class="mode-pill active" data-action="set-floor-mode" data-value="hall">${icon('server')} Server Hall Floor</button>
+        <button class="mode-pill" data-action="set-floor-mode" data-value="campus">${icon('grid')} Whole Data Center (360° Tour)</button>
+      </div>
       ${urgent && game.phase === 'running' ? `<button class="pager-pill" data-incident="${urgent.id}"><span class="pager-dot"></span><strong>PAGER · ${urgent.id}:</strong> ${escape(caseFor(urgent).title)} <span>(Rack ${caseFor(urgent).rack})</span> ${icon('arrow')}</button>` : ''}
       ${floorMapMarkup(game, selectedItem(), player, true, tech)}
       <div class="floor-controls-hint">
@@ -830,6 +838,24 @@ document.addEventListener('click', event => {
   if (shadowLevel) { stopShadowPlay(); shadowState.levelId = shadowLevel.dataset.shadowLevel; shadowState.stepIndex = 0; playSfx('click'); render(); return; }
   const shadowStep = event.target.closest('[data-shadow-step]');
   if (shadowStep) { stopShadowPlay(); shadowState.stepIndex = Number(shadowStep.dataset.shadowStep); playSfx('click'); render(); return; }
+  const campusZone = event.target.closest('[data-campus-zone]');
+  if (campusZone && !event.target.closest('[data-action]')) { playSfx('click'); campusState.zoneId = campusZone.dataset.campusZone; render(); return; }
+  const campusStep = event.target.closest('[data-campus-step]');
+  if (campusStep) {
+    playSfx('click');
+    const nextZone = CAMPUS_ZONES[Number(campusStep.dataset.campusStep)];
+    if (nextZone) campusState.zoneId = nextZone.id;
+    render();
+    return;
+  }
+  const campusFlow = event.target.closest('[data-campus-flow]');
+  if (campusFlow) {
+    playSfx('click');
+    const key = campusFlow.dataset.campusFlow;
+    campusState.flows[key] = !campusState.flows[key];
+    render();
+    return;
+  }
   const shadowCheck = event.target.closest('[data-shadow-check]');
   if (shadowCheck) {
     const res = command(game, null, 'shadow-check', { levelId: shadowCheck.dataset.shadowCheck, choice: Number(shadowCheck.dataset.choice) });
@@ -858,6 +884,20 @@ document.addEventListener('click', event => {
   if (action === 'open-interview') { playSfx('click'); showInterviewInvite(); return; }
   if (action === 'interview-ack') { playSfx('click'); showInterviewQuestions(); return; }
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
+  if (action === 'set-floor-mode') {
+    floorMode = value === 'campus' ? 'campus' : 'hall';
+    view = 'overview';
+    playSfx('click');
+    render();
+    return;
+  }
+  if (action === 'open-campus') {
+    floorMode = 'campus';
+    view = 'overview';
+    playSfx('click');
+    render();
+    return;
+  }
   if (action === 'toggle-investigation') { investigationOpen = !investigationOpen; playSfx('click'); render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
   if (action === 'toggle-speed') {

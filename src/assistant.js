@@ -65,6 +65,17 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
+  // 1b1c. Whole Data Center Campus 360° Tour!
+  if (/campus|360|tour|substation|cooling tower|chiller|generator|shredder|meet-me|mantrap|whole data center|inside a data center/.test(lower)) {
+    return {
+      answer: 'Explore the **Whole Data Center Campus (360° Tour)** right inside Triage ARENA! Inspect all **8 real-world hyperscale facility zones** — High-Voltage Substation, Backup Generators & A/B UPS, Cooling Towers (Blue Cold / Red Warm pipes), 6-Layer Security Lobby, Main Server Hall, Meet-Me Room (OCS/Spines), DC Tech Bay & Drive Shredder, and the 24/7 SRE NOC Bridge.',
+      actions: [
+        { label: 'Open Whole Data Center Campus', action: 'open-campus' },
+        { label: 'Open 5-Layer DC Architecture', material: { tab: 'architecture', archLayer: 'facilities' } },
+      ],
+    };
+  }
+
   // 1b2. Video guidance, interview prep, cheat sheets & networking/Linux/K8s fundamentals!
   if (/video|youtube|watch|study|cheat sheet|interview|osi|subnet|cidr|arp|tcp|mtu|cloud-init|crashloop|oomkilled|imagepull|giaddr|df -h|disk full/.test(lower)) {
     const track =

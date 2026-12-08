@@ -326,3 +326,16 @@ test('realistic promotion flow requires eligibility, candidate acknowledgment, a
   await page.getByRole('button', { name: /Continue as Associate Triage Engineer/ }).click();
   await expect(page.locator('.career-top')).toContainText('L2 Associate Triage Engineer');
 });
+
+test('whole data center campus 360 view explores substation, cooling towers, power flows, and steps into server hall', async ({ page }) => {
+  await page.getByRole('button', { name: /Whole Data Center/ }).click();
+  await expect(page.locator('.campus-svg')).toBeVisible();
+  await expect(page.locator('.campus-zone')).toHaveCount(8);
+  await page.locator('[data-campus-zone="cooling-plant"]').click();
+  await expect(page.locator('.campus-inspector')).toContainText('Cooling Towers & Chiller Plant');
+  await page.screenshot({ path: 'test-results/campus-tour.png', fullPage: true });
+  await page.locator('[data-campus-zone="substation"]').click();
+  await expect(page.locator('.campus-inspector')).toContainText('230 kV -> 13.8 kV');
+  await page.getByRole('button', { name: /Step Inside Live Server Hall/ }).click();
+  await expect(page.locator('.walkable-map')).toBeVisible();
+});
