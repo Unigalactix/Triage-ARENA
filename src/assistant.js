@@ -54,6 +54,17 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
+  // 1b1b. Linux commands reference lookup!
+  if (/linux command|command cheat|tcpdump|ss -tulpn|lldpctl|chronyc|timedatectl|ethtool|dmidecode|lspci|smartctl|nvme|tmux|screen|lsof|vmstat|iostat|jq|yq|home lab|openbmc/.test(lower)) {
+    return {
+      answer: 'Open the **Linux Commands** tab in Field Guide for all **10 shift-grouped command kits** (`grep`, `journalctl`, `dmesg -T`, `tsh`, `tcpdump`, `ss -tulpn`, `lldpctl`, `ethtool -m`, `openssl`, `ipmitool`, `Redfish`, `dmidecode`, `kubectl`, `kea-leases4.csv`, `jq/yq`), plus the 6-step learning order and free home-lab tips!',
+      actions: [
+        { label: 'Open Linux Commands Reference', material: { tab: 'commands' } },
+        { label: 'Practice in Diagnostics CLI', view: 'diagnostics' },
+      ],
+    };
+  }
+
   // 1b2. Video guidance, interview prep, cheat sheets & networking/Linux/K8s fundamentals!
   if (/video|youtube|watch|study|cheat sheet|interview|osi|subnet|cidr|arp|tcp|mtu|cloud-init|crashloop|oomkilled|imagepull|giaddr|df -h|disk full/.test(lower)) {
     const track =

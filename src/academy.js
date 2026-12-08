@@ -1,11 +1,11 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
 import { currentRank, promotionEligibility } from './engine.js';
-import { DIAGNOSTIC_RUNBOOK, INTERVIEW_QA, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
+import { DIAGNOSTIC_RUNBOOK, HOME_LAB_TIP, INTERVIEW_QA, LINUX_COMMAND_GROUPS, LINUX_LEARNING_ORDER, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export function academyMarkup(game, state, icon, button) {
-  const { tab, archLayer = 'facilities', studyTrack = 'All', studyQuery = '', glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
+  const { tab, archLayer = 'facilities', studyTrack = 'All', studyQuery = '', cmdQuery = '', glossaryQuery, glossaryCategory, quizFeedback, lessonFeedback } = state;
   const activeLayer = DC_ARCHITECTURE.find(l => l.id === archLayer) || DC_ARCHITECTURE[0];
   const masteredLessons = game.academy?.lessons || [];
   const masteredQuizzes = game.academy?.quizzes || [];
@@ -28,15 +28,27 @@ export function academyMarkup(game, state, icon, button) {
     }))
     .filter(t => t.links.length > 0);
 
+  const filteredCommandGroups = LINUX_COMMAND_GROUPS
+    .map(group => ({
+      ...group,
+      items: group.items.filter(([cmd, desc]) => {
+        const q = cmdQuery.trim().toLowerCase();
+        return !q || cmd.toLowerCase().includes(q) || desc.toLowerCase().includes(q) || group.title.toLowerCase().includes(q);
+      }),
+    }))
+    .filter(group => group.items.length > 0);
+  const totalCommands = LINUX_COMMAND_GROUPS.reduce((sum, g) => sum + g.items.length, 0);
+
   return `<div class="academy-shell">
     <div class="academy-header">
       <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
         <button role="tab" aria-selected="${tab === 'runbook'}" class="academy-tab ${tab === 'runbook' ? 'active' : ''}" data-academy-tab="runbook">${icon('shield')} Triage Runbook <span class="tab-pill">4 Pillars</span></button>
+        <button role="tab" aria-selected="${tab === 'commands'}" class="academy-tab ${tab === 'commands' ? 'active' : ''}" data-academy-tab="commands">${icon('terminal')} Linux Commands <span class="tab-pill">${totalCommands}</span></button>
         <button role="tab" aria-selected="${tab === 'architecture'}" class="academy-tab ${tab === 'architecture' ? 'active' : ''}" data-academy-tab="architecture">${icon('server')} DC Architecture <span class="tab-pill">${DC_ARCHITECTURE.length}</span></button>
         <button role="tab" aria-selected="${tab === 'study'}" class="academy-tab ${tab === 'study' ? 'active' : ''}" data-academy-tab="study">${icon('play')} Guidance &amp; Study <span class="tab-pill">${totalVideos}</span></button>
         <button role="tab" aria-selected="${tab === 'lessons'}" class="academy-tab ${tab === 'lessons' ? 'active' : ''}" data-academy-tab="lessons">${icon('book')} Interactive Lessons <span class="tab-pill">${masteredLessons.length}/${LESSONS.length}</span></button>
         <button role="tab" aria-selected="${tab === 'quiz'}" class="academy-tab ${tab === 'quiz' ? 'active' : ''}" data-academy-tab="quiz">${icon('flag')} Certification Quiz <span class="tab-pill">${masteredQuizzes.length}/${QUIZZES.length}</span></button>
-        <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('terminal')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
+        <button role="tab" aria-selected="${tab === 'glossary'}" class="academy-tab ${tab === 'glossary' ? 'active' : ''}" data-academy-tab="glossary">${icon('book')} SRE Glossary <span class="tab-pill">${GLOSSARY.length}</span></button>
       </div>
       <div class="academy-actions">
         <a class="btn secondary" href="https://notebook.google.com/notebook/fe2a5b53-3c8c-4d94-8e61-73dffdadfaa9" target="_blank" rel="noopener noreferrer">${icon('book')} Reference Notebook ↗</a>
@@ -99,6 +111,54 @@ export function academyMarkup(game, state, icon, button) {
       </section>
     </div>` : ''}
 
+    ${tab === 'commands' ? `<div class="academy-body cmd-ref-shell">
+      <section class="panel runbook-hero">
+        <div class="video-controls-top">
+          <div>
+            <span class="eyebrow">BARE-METAL TURNUP · FAULT ISOLATION · HARDWARE VS. SOFTWARE</span>
+            <h2>Linux Commands for the SRE Triage Engineer Role</h2>
+            <p>Grouped by what you actually do on shift. Start with groups 01 and 02 — they are used constantly.</p>
+          </div>
+          <a class="btn secondary" href="./assets/Linux_Commands_SRE_Triage_Role-2_261207_164624.pdf" target="_blank" rel="noopener noreferrer">${icon('book')} Open Printable PDF ↗</a>
+        </div>
+        <div class="cmd-search-row">
+          <label class="sr-only" for="cmd-search">Search Linux SRE commands</label>
+          <input id="cmd-search" type="search" placeholder="Search commands (journalctl, tcpdump, ss -tulpn, lldpctl, ethtool, dmidecode, ipmitool, kubectl, jq...)" value="${escape(cmdQuery)}">
+        </div>
+      </section>
+
+      <div class="cmd-groups-grid">
+        ${filteredCommandGroups.length ? filteredCommandGroups.map(group => `<article class="panel cmd-group-card">
+          <div class="cmd-group-head">
+            <span class="layer-pill">${escape(group.num)}</span>
+            <h3>${escape(group.title)}</h3>
+            <span class="domain-pill">${escape(group.badge)}</span>
+          </div>
+          ${group.note ? `<div class="cmd-example"><code>${escape(group.note)}</code></div>` : ''}
+          <div class="cmd-list">
+            ${group.items.map(([cmd, desc]) => `<div class="cmd-row"><code>${escape(cmd)}</code><span>${escape(desc)}</span></div>`).join('')}
+          </div>
+        </article>`).join('') : '<div class="panel empty-state"><h3>No matching Linux commands found.</h3><p>Try searching for grep, journalctl, tcpdump, ipmitool, kubectl, openssl, or jq.</p></div>'}
+      </div>
+
+      <div class="two-col">
+        <section class="panel tool-panel">
+          <span class="eyebrow">SUGGESTED LEARNING ORDER</span>
+          <h2>Build terminal muscle step by step.</h2>
+          <div class="learning-order-list">${LINUX_LEARNING_ORDER.map(step => `<div class="order-step">${escape(step)}</div>`).join('')}</div>
+        </section>
+        <section class="panel tool-panel">
+          <span class="eyebrow">FREE HOME-LAB PRACTICE TIP</span>
+          <h2>Practice on real Linux, K8s &amp; OpenBMC.</h2>
+          <p>${escape(HOME_LAB_TIP)}</p>
+          <div class="button-row">
+            <button class="btn primary" data-view="diagnostics">${icon('terminal')} Practice in Triage CLI</button>
+            <button class="btn secondary" data-academy-tab="study">${icon('play')} Watch Video Tutorials</button>
+          </div>
+        </section>
+      </div>
+    </div>` : ''}
+
     ${tab === 'architecture' ? `<div class="academy-body arch-grid">
       <section class="panel arch-stack-panel">
         <span class="eyebrow">HYPERSCALE DATA CENTER BLUEPRINT</span>
@@ -156,6 +216,7 @@ export function academyMarkup(game, state, icon, button) {
             <a class="btn secondary" href="./assets/Data.pdf" target="_blank" rel="noopener noreferrer">${icon('book')} Data Center Architecture PDF ↗</a>
             <a class="btn secondary" href="./assets/SRE%20(1).pdf" target="_blank" rel="noopener noreferrer">${icon('terminal')} SRE Command Cheat Sheet PDF ↗</a>
             <a class="btn secondary" href="./assets/Interview.pdf" target="_blank" rel="noopener noreferrer">${icon('flag')} Interview Prep Guide PDF ↗</a>
+            <a class="btn secondary" href="./assets/Linux_Commands_SRE_Triage_Role-2_261207_164624.pdf" target="_blank" rel="noopener noreferrer">${icon('terminal')} Linux Commands for SRE PDF ↗</a>
             <a class="btn secondary" href="./assets/SRE.pdf" target="_blank" rel="noopener noreferrer">${icon('shield')} SRE Triage Role Brief PDF ↗</a>
           </div>
         </div>

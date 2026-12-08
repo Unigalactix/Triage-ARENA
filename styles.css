@@ -163,6 +163,20 @@ h1, h2, h3, p { margin: 0; }
 .pill-pair { display: flex; gap: 5px; flex-wrap: wrap; }
 .src-pill { display: inline-block; background: #0f2b3a; color: #8cf2d8; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
 .domain-pill { display: inline-block; background: #e8f5ef; color: var(--teal-dark); border: 1px solid #c3e6d8; font-size: 10.5px; font-weight: 750; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.cmd-ref-shell { display: flex; flex-direction: column; gap: 16px; }
+.cmd-search-row { margin-top: 12px; }
+#cmd-search { width: 100%; max-width: 620px; border: 1px solid #cfdbe2; border-radius: 8px; padding: 9px 12px; font-size: 12.5px; background: #fff; }
+.cmd-groups-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cmd-group-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.cmd-group-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.cmd-group-head h3 { font-size: 14px; flex: 1; }
+.cmd-example { background: #0c2330; color: #8af2d6; padding: 7px 10px; border-radius: 7px; font-family: Consolas, monospace; font-size: 11px; overflow-x: auto; }
+.cmd-list { display: flex; flex-direction: column; gap: 6px; }
+.cmd-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; background: #f7fafb; border: 1px solid #e6eef2; border-radius: 7px; }
+.cmd-row code { font-family: Consolas, monospace; font-size: 11.5px; font-weight: 700; color: #0e3a4c; overflow-wrap: anywhere; }
+.cmd-row span { font-size: 11.5px; color: #516875; line-height: 1.4; }
+.learning-order-list { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.order-step { background: #f2f8f6; border: 1px solid #d5ebe3; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; font-weight: 600; color: #1d4e42; }
 
 /* BUTTONS */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border); background: #fff; color: var(--ink); border-radius: 8px; min-height: 36px; padding: 8px 14px; font-size: 12.5px; font-weight: 600; }
@@ -710,7 +724,7 @@ dialog h2 { font-size: 22px; letter-spacing: -.5px; }
 }
 @media (max-width: 1180px) {
   .career-pill, .speed-btn { display: none; }
-  .diagnostic-grid, .hall-grid, .matrix-grid, .lessons-grid, .two-col, .quiz-cards, .shadow-grid, .arch-grid, .study-sheets-grid, .video-tracks-grid, .pillars-grid { grid-template-columns: 1fr; }
+  .diagnostic-grid, .hall-grid, .matrix-grid, .lessons-grid, .two-col, .quiz-cards, .shadow-grid, .arch-grid, .study-sheets-grid, .video-tracks-grid, .pillars-grid, .cmd-groups-grid { grid-template-columns: 1fr; }
   .primer-grid, .glossary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {

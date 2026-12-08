@@ -1,3 +1,125 @@
+export const LINUX_COMMAND_GROUPS = [
+  {
+    num: '01', title: 'Core shell basics (daily use)', badge: 'Start Here',
+    note: 'Example: journalctl -u kea-dhcp4 | grep ERROR | tail -20',
+    items: [
+      ['ls, cd, pwd, cat, less, head, tail -f', 'Navigate and read files live'],
+      ['grep, egrep', 'Search text (your most-used tool for logs)'],
+      ['awk, sed, cut, sort, uniq, wc', 'Slice, filter, and count log output'],
+      ['find, xargs', 'Locate files and run commands across many items'],
+      ['vim / nano', 'Edit configuration files'],
+      ['history, man, --help', 'Look up command history and flags'],
+      ['| (pipe), >, >>, tee', 'Chain commands and save diagnostic output'],
+    ],
+  },
+  {
+    num: '02', title: 'Logs and systemd (the heart of triage)', badge: 'Start Here',
+    items: [
+      ['journalctl -u <service>', 'Inspect logs for one systemd service'],
+      ['journalctl -f / -b / --since "1 hour ago"', 'Follow live logs, current boot, or time window'],
+      ['dmesg -T', 'Kernel messages with timestamps (hardware, PCIe, disk, NIC errors)'],
+      ['systemctl status|start|stop|restart <svc>', 'Inspect and manage background daemons'],
+      ['systemctl list-units --failed', 'List every failed unit on the host'],
+      ['/var/log/', 'Directory where additional system and installer logs live'],
+    ],
+  },
+  {
+    num: '03', title: 'Remote access', badge: 'Bastion',
+    items: [
+      ['ssh user@host / ssh -J jumphost host', 'Connect to hosts, including via a jump bastion'],
+      ['scp, rsync', 'Copy diagnostic bundles and config files'],
+      ['tmux / screen', 'Keep remote sessions alive across disconnects with multiple panes'],
+      ['tsh ssh, tsh kube login, tsh ls', 'Teleport zero-trust bastion and Kubernetes access'],
+    ],
+  },
+  {
+    num: '04', title: 'Networking', badge: 'L1 – L7',
+    items: [
+      ['ip addr / link / route / neigh', 'Check interfaces, carrier link, routing table, and ARP neighbors'],
+      ['ping, ping6, traceroute, mtr', 'Test IPv4/IPv6 reachability and trace hop-by-hop packet loss'],
+      ['ss -tulpn', 'List open TCP/UDP ports and listening processes'],
+      ['dig, nslookup, host', 'Verify forward (A) and reverse (PTR) DNS lookups'],
+      ['tcpdump -i <iface> port 67 or port 68', 'Capture live DHCP/PXE packets on the wire'],
+      ['curl -v, openssl s_client -connect host:443', 'Test HTTPS endpoints and inspect TLS handshake/certs'],
+      ['ethtool <iface> / ethtool -m <iface>', 'Check NIC link speed and optical transceiver DOM telemetry'],
+      ['lldpctl', 'See the exact Top-of-Rack switch port a server is cabled into'],
+      ['chronyc tracking, timedatectl', 'Check NTP clock synchronization and drift'],
+    ],
+  },
+  {
+    num: '05', title: 'Certificates (mTLS)', badge: 'PKI',
+    items: [
+      ['openssl x509 -in cert.pem -text -noout', 'Inspect certificate subject, SANs, issuer, and dates'],
+      ['openssl x509 -enddate -noout -in cert.pem', 'Check certificate expiration timestamp'],
+      ['openssl verify -CAfile ca.pem cert.pem', 'Validate a certificate against its CA chain of trust'],
+    ],
+  },
+  {
+    num: '06', title: 'Hardware and out-of-band management', badge: 'BMC / Metal',
+    items: [
+      ['ipmitool chassis status', 'Query BMC power and chassis state'],
+      ['ipmitool power cycle', 'Hard power-cycle the server through the BMC'],
+      ['ipmitool sol activate', 'Open Serial-Over-LAN console even when SSH is down'],
+      ['ipmitool sensor list / sel list', 'Read thermal/voltage sensors and BMC System Event Log'],
+      ['curl -k -u user:pass https://bmc/redfish/v1/Systems', 'Query modern Redfish REST API inventory & health'],
+      ['lspci -vv', 'Inspect PCIe bus devices, lanes, and link training status'],
+      ['lsblk, lscpu, lsmem, free -h', 'Check block disks, CPU topology, and memory'],
+      ['dmidecode', 'Read physical BIOS/motherboard/DIMM slot labels'],
+      ['smartctl -a /dev/sdX, nvme list', 'Inspect SATA/SAS and NVMe drive health'],
+      ['sensors', 'Read host temperature and fan speeds'],
+      ['screen /dev/ttyS0 115200 / minicom', 'Attach directly to a serial console port'],
+    ],
+  },
+  {
+    num: '07', title: 'Kubernetes (kubectl)', badge: 'Orchestration',
+    items: [
+      ['kubectl get pods -n <namespace>', 'List pods and status inside a namespace'],
+      ['kubectl describe pod <pod>', 'Read detailed pod conditions and scheduling/pull events'],
+      ['kubectl logs <pod> -f / --previous', 'Stream live logs or inspect a previously crashed container'],
+      ['kubectl exec -it <pod> -- bash', 'Open an interactive shell inside a running pod'],
+      ['kubectl port-forward <pod> 8080:80', 'Forward a local port to a cluster service or UI'],
+      ['kubectl get events --sort-by=.metadata.creationTimestamp', 'View recent cluster events in chronological order'],
+    ],
+  },
+  {
+    num: '08', title: 'Boot and install context (PXE / DHCP side)', badge: 'Turnup',
+    items: [
+      ['less /var/lib/kea/kea-leases4.csv', 'Inspect active and stale Kea DHCPv4 leases'],
+      ['keactrl / Kea control socket', 'Manage Kea daemons and query subnet pools'],
+      ['tail -f <dhcp/tftp/http boot logs>', 'Watch network boot servers live during tray turnup'],
+      ['/var/log/installer/, autoinstall YAML', 'Diagnose Ubuntu Subiquity OS installation failures'],
+    ],
+  },
+  {
+    num: '09', title: 'Process and resource checks', badge: 'Performance',
+    items: [
+      ['ps aux, top, htop', 'Inspect running processes and CPU/RAM usage'],
+      ['df -h, du -sh', 'Check disk usage (100% full / or /var crashes services)'],
+      ['lsof', 'Inspect open files, sockets, and bound ports'],
+      ['uptime, vmstat, iostat', 'Check load average, memory paging, and disk I/O wait'],
+    ],
+  },
+  {
+    num: '10', title: 'Scripting basics', badge: 'Automation',
+    items: [
+      ['Bash: variables, if, for, $?, set -e', 'Read and write safe shift automation scripts'],
+      ['Python: json and yaml modules', 'Read turnup workflow scripts and parse configs'],
+      ['jq / yq', 'Parse and filter JSON (Redfish/Temporal) and YAML API output'],
+    ],
+  },
+];
+
+export const LINUX_LEARNING_ORDER = [
+  '1. Shell basics, grep, journalctl, systemctl',
+  '2. ssh, tmux, networking (ip, dig, tcpdump)',
+  '3. kubectl',
+  '4. ipmitool, Redfish with curl + jq, ethtool, lspci',
+  '5. openssl certificate checks',
+  '6. Bash / Python reading skills',
+];
+
+export const HOME_LAB_TIP = 'Practice for free: install Ubuntu in a VM (VirtualBox), set up a small DHCP/DNS server, break it on purpose, and fix it using logs. For Kubernetes use minikube or kind. For BMC/IPMI, try an OpenBMC QEMU simulator with ipmitool.';
+
 export const DIAGNOSTIC_RUNBOOK = {
   whyFour: 'Every hyperscale outage breaks at one of 4 independent boundaries: Software/Config (Service logs), OS-to-Silicon (Kernel & memory), Out-of-Band Chassis/Power (BMC SEL), or Physical Fiber (Link telemetry). Using just these 4 orthogonal sources lets you split any incident in half with 2 independent checks — proving the true fault domain without guessing or replacing healthy hardware.',
   pillars: [

@@ -289,6 +289,11 @@ test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift)
   await expect(page.locator('.pillar-card')).toHaveCount(4);
   await expect(page.locator('.runbook-table tbody tr')).toHaveCount(10);
   await page.screenshot({ path: 'test-results/triage-runbook.png', fullPage: true });
+  await page.getByRole('tab', { name: /Linux Commands/ }).click();
+  await expect(page.locator('.cmd-group-card')).toHaveCount(10);
+  await page.screenshot({ path: 'test-results/linux-commands.png', fullPage: true });
+  await page.locator('#cmd-search').fill('tcpdump');
+  await expect(page.locator('.cmd-row')).toHaveCount(1);
   await page.getByRole('tab', { name: /Guidance & Study/ }).click();
   await expect(page.locator('.video-link-row')).toHaveCount(33);
   await page.locator('#study-search').fill('Redfish');
