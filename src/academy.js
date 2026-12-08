@@ -151,7 +151,13 @@ export function academyMarkup(game, state, icon, button) {
         <div>
           <span class="eyebrow">CURATED GUIDANCE LINKS &amp; INTERVIEW STUDY MATERIAL</span>
           <h2>Video Library, Command Cheat Sheets &amp; Interview Prep</h2>
-          <p>Curated video explainers across 9 core tracks plus distilled SRE Triage cheat sheets (Scope Triage, 5-Phase Turnup Lifecycle, Linux/K8s/Hardware commands, and speak-out-loud interview scenarios).</p>
+          <p>Curated video explainers across 9 core tracks plus distilled SRE Triage cheat sheets, speak-out-loud interview scenarios, and downloadable PDF study guides.</p>
+          <div class="button-row">
+            <a class="btn secondary" href="./assets/Data.pdf" target="_blank" rel="noopener noreferrer">${icon('book')} Data Center Architecture PDF ↗</a>
+            <a class="btn secondary" href="./assets/SRE%20(1).pdf" target="_blank" rel="noopener noreferrer">${icon('terminal')} SRE Command Cheat Sheet PDF ↗</a>
+            <a class="btn secondary" href="./assets/Interview.pdf" target="_blank" rel="noopener noreferrer">${icon('flag')} Interview Prep Guide PDF ↗</a>
+            <a class="btn secondary" href="./assets/SRE.pdf" target="_blank" rel="noopener noreferrer">${icon('shield')} SRE Triage Role Brief PDF ↗</a>
+          </div>
         </div>
       </section>
 
