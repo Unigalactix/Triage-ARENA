@@ -1,9 +1,18 @@
-import { CASES, GLOSSARY, LESSONS, MATRIX_CARDS, QUIZZES, RANKS, STAGES } from './content.js';
+import { CASES, GLOSSARY, LESSONS, MATRIX_CARDS, PROMOTION_INTERVIEWS, QUIZZES, RANKS, STAGES } from './content.js';
 import { SHADOW_LEVELS } from './onboarding.js';
 
 export const VERSION = 1;
 export const SHIFT_LENGTH = 240;
 export const rankFor = xp => [...RANKS].reverse().find(rank => xp >= rank.xp) || RANKS[0];
+export const currentRank = game => RANKS[Math.min(RANKS.length - 1, Math.max(0, game.rankIndex || 0))];
+export const nextRankFor = game => RANKS[(game.rankIndex || 0) + 1] || null;
+export const promotionEligibility = game => {
+  const next = nextRankFor(game);
+  if (!next) return { eligible: false, next: null, xpNeeded: 0, shiftsNeeded: 0 };
+  const xpNeeded = Math.max(0, next.xp - game.xp);
+  const shiftsNeeded = Math.max(0, next.minShifts - game.completedShifts);
+  return { eligible: xpNeeded === 0 && shiftsNeeded === 0, next, xpNeeded, shiftsNeeded };
+};
 export const caseFor = incident => {
   const info = CASES[incident.caseId];
   return { ...info, title: info.title.replace(info.rack, incident.rack), rack: incident.rack, tenant: incident.tenant };
@@ -23,7 +32,7 @@ function incident(caseId, index, at) {
 export function newGame() {
   const game = {
     version: VERSION, phase: 'ready', paused: false, shift: 1, tick: 0,
-    xp: 0, budget: 12000, spent: 0, avoided: 0, outageTicks: 0, completedShifts: 0,
+    xp: 0, rankIndex: 0, budget: 12000, spent: 0, avoided: 0, outageTicks: 0, completedShifts: 0,
     incidents: [], schedule: [], events: [], debriefs: [],
     matrix: { index: 0, remaining: 25, answered: [], results: [], active: false },
     academy: { quizzes: [], lessons: [], shadowed: [], onboardingDone: false },
@@ -33,7 +42,8 @@ export function newGame() {
 }
 
 function prepareShift(game) {
-  const level = RANKS.indexOf(rankFor(game.xp));
+  const rank = currentRank(game);
+  const level = rank.hallLevel;
   const ids = ['optic', 'software', 'config', 'ram', 'network', 'dhcp', 'power', 'pcie', 'duplicate', 'invalid'];
   game.schedule = ids.map((id, i) => incident(id, i, i < 3 ? 0 : (i - 2) * (level === 0 ? 20 : 15)));
   if (level >= 1) {
@@ -48,7 +58,7 @@ function prepareShift(game) {
   }
   game.incidents = game.schedule.filter(item => item.at === 0);
   game.schedule = game.schedule.filter(item => item.at > 0);
-  game.events = [{ tick: 0, text: `Hall ${rankFor(game.xp).hall} ready. Your watch begins here.`, tone: 'info' }];
+  game.events = [{ tick: 0, text: `Hall ${rank.hall} ready (${rank.name}). Your watch begins here.`, tone: 'info' }];
 }
 
 function log(game, text, tone = 'info') {
@@ -267,7 +277,7 @@ export function command(game, id, action, value) {
   if (action === 'next') {
     if (game.phase !== 'ended') return result(false, 'Finish the current shift first.');
     const next = newGame();
-    Object.assign(next, { xp: game.xp, completedShifts: game.completedShifts, shift: game.shift + 1 });
+    Object.assign(next, { xp: game.xp, rankIndex: game.rankIndex || 0, completedShifts: game.completedShifts, shift: game.shift + 1 });
     next.matrix.answered = [...game.matrix.answered];
     next.academy = {
       quizzes: [...(game.academy?.quizzes || [])],
@@ -277,7 +287,32 @@ export function command(game, id, action, value) {
     };
     prepareShift(next);
     Object.assign(game, next);
-    return result(true, `Shift ${game.shift} ready. New hall access follows your rank.`);
+    return result(true, `Shift ${game.shift} ready. New hall access follows your promoted rank.`);
+  }
+  if (action === 'interview-submit') {
+    const elig = promotionEligibility(game);
+    if (!elig.next) return result(false, 'You already hold the highest rank: Lead Systems Architect.');
+    if (!elig.eligible) return result(false, `Not yet eligible for ${elig.next.name}. Need ${elig.xpNeeded} more XP and ${elig.shiftsNeeded} more completed shift(s).`);
+    const panel = PROMOTION_INTERVIEWS[elig.next.id];
+    const answers = value?.answers;
+    if (!panel || !Array.isArray(answers) || answers.length !== panel.questions.length || !value?.acknowledged) {
+      return result(false, 'Acknowledge the interview and answer all panel questions first.');
+    }
+    const details = panel.questions.map((q, idx) => ({
+      question: q.q,
+      correct: answers[idx] === q.answer,
+      why: q.why,
+    }));
+    const score = details.filter(d => d.correct).length;
+    const passed = score >= 2;
+    if (passed) {
+      game.rankIndex = (game.rankIndex || 0) + 1;
+      const promoted = currentRank(game);
+      log(game, `PROMOTED to ${promoted.name}! (${score}/${panel.questions.length} interview score · Hall ${promoted.hall})`, 'good');
+      return result(true, `Promoted to ${promoted.name}!`, { promoted, score, total: panel.questions.length, details });
+    }
+    log(game, `Promotion interview for ${elig.next.name} not passed (${score}/${panel.questions.length}). Review Academy & retry.`, 'warn');
+    return result(false, `Panel scored ${score}/${panel.questions.length} (need 2/3 to pass). Review feedback and retry when ready.`, { score, total: panel.questions.length, details });
   }
   if (action === 'quiz-answer') {
     const quiz = QUIZZES.find(q => q.id === value?.quizId);
@@ -527,6 +562,7 @@ export function restoreGame(raw) {
   if (game.events.some(entry => !entry || typeof entry.text !== 'string' || !validNumber(entry.tick) || !['info', 'warn', 'good'].includes(entry.tone))
     || game.debriefs.some(entry => !entry || typeof entry.title !== 'string' || typeof entry.explanation !== 'string' || typeof entry.incident !== 'string' || !validNumber(entry.tick))
     || game.matrix.answered.some(index => !Number.isInteger(index) || index < 0 || index >= MATRIX_CARDS.length)) throw new Error('Saved journal data is invalid.');
+  game.rankIndex = Number.isInteger(game.rankIndex) && game.rankIndex >= 0 && game.rankIndex < RANKS.length ? game.rankIndex : 0;
   game.academy = {
     quizzes: Array.isArray(game.academy?.quizzes) ? game.academy.quizzes.filter(id => QUIZZES.some(q => q.id === id)) : [],
     lessons: Array.isArray(game.academy?.lessons) ? game.academy.lessons.filter(id => LESSONS.some(l => l.id === id)) : [],

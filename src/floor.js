@@ -1,5 +1,5 @@
 import { RANKS } from './content.js';
-import { caseFor, finished, rankFor } from './engine.js';
+import { caseFor, currentRank, finished } from './engine.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -12,7 +12,7 @@ export const FLOOR_STATIONS = [
 ];
 
 export function rackPositions(game) {
-  const level = RANKS.indexOf(rankFor(game.xp));
+  const level = currentRank(game).hallLevel;
   const columns = 4 + level * 2;
   const rackIds = ['A', 'B'].flatMap(row => Array.from({ length: columns }, (_, i) => `${row}-${String(i + 1).padStart(2, '0')}`));
   const project = (c, r) => [392 + (c - r) * 35, 60 + (c + r) * 16];
@@ -66,7 +66,7 @@ function humanAvatarSvg(id, x, y, role, stateClass, label, bubble = '') {
 }
 
 export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tech = null) {
-  const level = RANKS.indexOf(rankFor(game.xp));
+  const level = currentRank(game).hallLevel;
   const columns = 4 + level * 2;
   const floorColumns = 4 + columns * 2;
   const width = 840 + level * 140;

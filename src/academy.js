@@ -1,4 +1,5 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
+import { currentRank, promotionEligibility } from './engine.js';
 import { DIAGNOSTIC_RUNBOOK, INTERVIEW_QA, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -218,8 +219,14 @@ export function academyMarkup(game, state, icon, button) {
         <h2>Learn by doing.<br>Master the craft.</h2>
         <p>Each interactive lesson includes a real-world command pattern, a common on-call pitfall, and a comprehension check worth <strong>+15 XP</strong>.</p>
         <div class="rank-list">
-          ${RANKS.map((rank, index) => `<div class="rank-row ${game.xp >= rank.xp ? 'earned' : ''}"><span>${game.xp >= rank.xp ? icon('check') : '0' + (index + 1)}</span><div><strong>${rank.name}</strong><small>${rank.xp.toLocaleString()} XP · ${rank.unlock}</small></div></div>`).join('')}
+          ${RANKS.map((rank, index) => {
+            const earned = (game.rankIndex || 0) >= index;
+            const isNext = (game.rankIndex || 0) + 1 === index;
+            const elig = promotionEligibility(game);
+            return `<div class="rank-row ${earned ? 'earned' : ''}"><span>${earned ? icon('check') : 'L' + rank.level}</span><div><strong>${rank.name}${isNext && elig.eligible ? ' · INTERVIEW READY' : ''}</strong><small>${rank.xp.toLocaleString()} XP · ${rank.minShifts} shift${rank.minShifts === 1 ? '' : 's'} · ${rank.unlock}</small></div></div>`;
+          }).join('')}
         </div>
+        ${promotionEligibility(game).eligible ? button(icon('flag') + ` Take L${promotionEligibility(game).next.level} Promotion Interview`, 'open-interview', 'btn primary full-w') : ''}
         <div class="callout">${icon('book')} Companion study material: <a class="ref-link" href="https://notebook.google.com/notebook/fe2a5b53-3c8c-4d94-8e61-73dffdadfaa9" target="_blank" rel="noopener noreferrer">Open Google Notebook Reference ↗</a></div>
         <div class="callout">${icon('shield')} Simulated training environment. Real operations require site SOPs, change control, and qualified personnel.</div>
       </aside>

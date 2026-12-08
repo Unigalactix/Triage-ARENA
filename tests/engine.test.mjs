@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli } from '../src/engine.js';
+import { advance, caseFor, command, currentRank, finished, getHint, metrics, newGame, promotionEligibility, rankFor, restoreGame, runCli } from '../src/engine.js';
 import { askAssistant } from '../src/assistant.js';
 import { MATRIX_CARDS } from '../src/content.js';
 
@@ -258,18 +258,20 @@ test('matrix scores separately, times out, prevents XP farming, and continues af
   assert.equal(game.xp, 120);
 });
 
-test('shift end records unresolved SLA misses and carries career progression into harder shifts', () => {
+test('shift end records unresolved SLA misses and interview-gated promotions unlock harder shifts', () => {
   const { game } = setup();
-  game.xp = 1000;
+  game.xp = 3200;
+  game.rankIndex = 4; // Staff Reliability Engineer (Hall 03)
   advance(game, 240);
   assert.equal(game.phase, 'ended');
   assert.equal(game.completedShifts, 1);
   assert.equal(metrics(game).sla, 0);
-  assert.equal(rankFor(399).hall, '01');
-  assert.equal(rankFor(400).hall, '02');
-  assert.equal(rankFor(1000).hall, '03');
+  assert.equal(rankFor(599).hall, '01');
+  assert.equal(rankFor(600).hall, '02');
+  assert.equal(rankFor(2200).hall, '03');
   assert.ok(command(game, null, 'next').ok);
-  assert.equal(game.xp, 1000);
+  assert.equal(game.xp, 3200);
+  assert.equal(game.rankIndex, 4);
   assert.equal(game.shift, 2);
   assert.equal(game.phase, 'ready');
   assert.equal(game.incidents.find(item => item.caseId === 'config').rack, 'B-05');
@@ -332,9 +334,36 @@ test('a complete evidence-led shift can meet every SLA within the energy and har
   assert.equal(game.xp, 890);
   assert.equal(game.spent, 450);
   assert.equal(game.avoided, 9300);
+  assert.equal(currentRank(game).level, 1);
+  assert.equal(promotionEligibility(game).eligible, true);
+  assert.ok(command(game, null, 'interview-submit', { acknowledged: true, answers: [0, 1, 1] }).ok);
+  assert.equal(currentRank(game).name, 'Associate Triage Engineer');
   command(game, null, 'next');
-  assert.equal(rankFor(game.xp).hall, '02');
-  assert.equal(game.incidents.find(item => item.caseId === 'config').rack, 'B-05');
+  assert.equal(currentRank(game).level, 2);
+});
+
+test('promotions enforce both XP and completed shift thresholds, require acknowledgment and passing interview, and extend mid-level tenure', () => {
+  const game = newGame();
+  game.xp = 300;
+  assert.equal(promotionEligibility(game).eligible, false);
+  assert.equal(promotionEligibility(game).shiftsNeeded, 1);
+  assert.equal(command(game, null, 'interview-submit', { acknowledged: true, answers: [0, 1, 1] }).ok, false);
+  game.completedShifts = 1;
+  assert.equal(promotionEligibility(game).eligible, true);
+  assert.equal(command(game, null, 'interview-submit', { acknowledged: false, answers: [0, 1, 1] }).ok, false);
+  assert.equal(command(game, null, 'interview-submit', { acknowledged: true, answers: [2, 0, 0] }).ok, false);
+  assert.equal(game.rankIndex, 0);
+  assert.ok(command(game, null, 'interview-submit', { acknowledged: true, answers: [0, 1, 1] }).ok);
+  assert.equal(currentRank(game).name, 'Associate Triage Engineer');
+  // Mid-level SRE Triage Engineer -> Senior SRE Triage Engineer requires extended tenure (5 shifts & 1400 XP)
+  game.rankIndex = 2;
+  game.xp = 1300;
+  game.completedShifts = 3;
+  const midElig = promotionEligibility(game);
+  assert.equal(midElig.next.name, 'Senior SRE Triage Engineer');
+  assert.equal(midElig.eligible, false);
+  assert.equal(midElig.xpNeeded, 100);
+  assert.equal(midElig.shiftsNeeded, 2);
 });
 
 test('interactive CLI parses commands, explains glossary terms, and gives progressive coach hints', () => {
@@ -394,7 +423,7 @@ test('live SRE assistant answers next steps, priority ranking, logs, glossary, a
   assert.match(askAssistant(game, 'INC-1001', 'diagnostics', 'Which logs should I check?').answer, /journalctl/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain ECMP').answer, /Equal-Cost Multi-Path/);
   assert.match(askAssistant(game, 'INC-1001', 'overview', 'Explain in plain English').answer, /dusty glass camera lens/);
-  assert.match(askAssistant(game, 'INC-1001', 'overview', 'How do I rank up?').answer, /400 more XP/);
+  assert.match(askAssistant(game, 'INC-1001', 'overview', 'How do I rank up?').answer, /250 more XP/);
   const archReply = askAssistant(game, 'INC-1001', 'overview', 'How does power and cooling work in a data center?');
   assert.match(archReply.answer, /Layer 1/);
   assert.equal(archReply.actions[0].material.tab, 'architecture');

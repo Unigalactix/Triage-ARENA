@@ -168,7 +168,9 @@ test('promoted careers render larger halls and isolate simultaneous cross-tenant
   await page.evaluate(async () => {
     const { newGame, command } = await import('/src/engine.js');
     const promoted = newGame();
-    promoted.xp = 1000;
+    promoted.xp = 2400;
+    promoted.rankIndex = 4; // Staff Reliability Engineer (Hall 03)
+    promoted.completedShifts = 7;
     command(promoted, null, 'start');
     command(promoted, null, 'end');
     command(promoted, null, 'next');
@@ -184,7 +186,9 @@ test('promoted careers render larger halls and isolate simultaneous cross-tenant
   await page.getByRole('button', { name: /Data center/ }).click();
   await page.locator('#incident-picker').selectOption('INC-1012');
   await expect(page.locator('.tenant-label')).toHaveText('Atlas compute / B-08');
+  await page.getByRole('button', { name: /Active Investigation/ }).click();
   await expect(page.locator('.incident-context h2')).toHaveText('Rack B-08 lost power feed A');
+  await page.getByRole('button', { name: /Hide Ticket/ }).click();
   await expect(page.locator('.selected-rack')).toHaveAttribute('data-rack', 'B-08');
 });
 
@@ -270,8 +274,17 @@ test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift)
   await expect(page.locator('[data-shift-left]')).toHaveText('30m real');
   await page.locator('.queue-row[data-incident="INC-1001"]').click();
   await expect(page.locator('.jira-tag')).toHaveText('TURNUP-4101');
+  await page.getByRole('button', { name: /Active Investigation/ }).click();
   await expect(page.locator('.ticket-brief')).toContainText('RB-OPT-104');
   await page.screenshot({ path: 'test-results/realtime-ticket-hud.png', fullPage: true });
+  await page.getByRole('button', { name: /Hide Ticket/ }).click();
+  await page.getByRole('button', { name: /Network lab/ }).click();
+  await page.evaluate(() => { const el = document.querySelector('.ws-body'); if (el) el.scrollTop = 120; });
+  const beforeScroll = await page.evaluate(() => document.querySelector('.ws-body')?.scrollTop || 0);
+  await page.getByRole('button', { name: '1. Withdraw B' }).click();
+  const afterScroll = await page.evaluate(() => document.querySelector('.ws-body')?.scrollTop || 0);
+  expect(afterScroll).toBe(beforeScroll);
+  await page.screenshot({ path: 'test-results/network-lab-pill.png', fullPage: true });
   await page.getByRole('button', { name: /Field guide/ }).click();
   await expect(page.locator('.pillar-card')).toHaveCount(4);
   await expect(page.locator('.runbook-table tbody tr')).toHaveCount(10);
@@ -281,4 +294,30 @@ test('real-time pacing runs 10 real minutes per simulated hour (40-minute shift)
   await page.locator('#study-search').fill('Redfish');
   await expect(page.locator('.video-link-row')).toHaveCount(1);
   await page.screenshot({ path: 'test-results/guidance-study.png', fullPage: true });
+});
+
+test('realistic promotion flow requires eligibility, candidate acknowledgment, and passing the interview panel', async ({ page }) => {
+  await page.evaluate(async () => {
+    const { newGame } = await import('/src/engine.js');
+    const ready = newGame();
+    ready.xp = 300;
+    ready.completedShifts = 1;
+    localStorage.setItem('test-interview-save', JSON.stringify(ready));
+  });
+  const saved = await page.evaluate(() => localStorage.getItem('test-interview-save'));
+  await page.addInitScript(value => localStorage.setItem('triage-arena.career.v1', value), saved);
+  await page.reload();
+  await expect(page.locator('.career-pill.eligible')).toContainText('INTERVIEW READY!');
+  await page.locator('.career-pill.eligible').click();
+  await expect(page.getByRole('dialog')).toContainText('Promotion Interview Invitation');
+  await page.getByRole('button', { name: /I Acknowledge & Begin Interview/ }).click();
+  await expect(page.locator('#interview-form')).toBeVisible();
+  await page.screenshot({ path: 'test-results/promotion-interview.png', fullPage: true });
+  await page.locator('input[name="iq0"][value="0"]').check();
+  await page.locator('input[name="iq1"][value="1"]').check();
+  await page.locator('input[name="iq2"][value="1"]').check();
+  await page.getByRole('button', { name: /Submit Interview Panel/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('Promoted to L2 Associate Triage Engineer!');
+  await page.getByRole('button', { name: /Continue as Associate Triage Engineer/ }).click();
+  await expect(page.locator('.career-top')).toContainText('L2 Associate Triage Engineer');
 });

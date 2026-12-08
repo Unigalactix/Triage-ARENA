@@ -1,9 +1,140 @@
 export const STAGES = ['New', 'Assigned', 'Open', 'Fixed', 'Retest', 'Closed'];
 export const RANKS = [
-  { name: 'Junior Triage Analyst', xp: 0, hall: '01', unlock: 'Single-hall operations (8 racks)' },
-  { name: 'SRE Triage Engineer', xp: 400, hall: '02', unlock: 'Dual-hall infrastructure (12 racks)' },
-  { name: 'Lead Systems Architect', xp: 1000, hall: '03', unlock: 'Multi-tenant cascade failures (16 racks)' },
+  { id: 'l1', level: 1, name: 'Junior Triage Analyst', xp: 0, minShifts: 0, hall: '01', hallLevel: 0, unlock: 'Single-hall operations (8 racks)' },
+  { id: 'l2', level: 2, name: 'Associate Triage Engineer', xp: 250, minShifts: 1, hall: '01', hallLevel: 0, unlock: 'Independent DRV ownership & DCIM work orders' },
+  { id: 'l3', level: 3, name: 'SRE Triage Engineer', xp: 600, minShifts: 2, hall: '02', hallLevel: 1, unlock: 'Mid-level core role · Hall 02 (12 racks) & accelerated SLAs' },
+  { id: 'l4', level: 4, name: 'Senior SRE Triage Engineer', xp: 1400, minShifts: 5, hall: '02', hallLevel: 1, unlock: 'Extended mid-level mastery · Complex ECMP, Kea & Temporal triage' },
+  { id: 'l5', level: 5, name: 'Staff Reliability Engineer', xp: 2200, minShifts: 7, hall: '03', hallLevel: 2, unlock: 'Hall 03 (16 racks) & multi-tenant cascade command' },
+  { id: 'l6', level: 6, name: 'Lead Systems Architect', xp: 3200, minShifts: 9, hall: '03', hallLevel: 2, unlock: 'Principal fleet architecture & Follow-the-Sun CoC leadership' },
 ];
+
+export const PROMOTION_INTERVIEWS = {
+  l2: {
+    target: 'Associate Triage Engineer',
+    interviewer: 'Maya Lin · Triage Team Lead',
+    brief: 'Prove you have mastered the DRV lifecycle, 4-pillar log correlation, and avoiding unnecessary hardware swaps.',
+    questions: [
+      {
+        q: 'Why must you correlate at least two independent diagnostic sources before committing to a fault domain?',
+        options: ['One log shows a symptom; two independent boundaries prove whether the root cause is code, config, or hardware', 'Because the terminal only works after two commands', 'To spend extra investigation energy'],
+        answer: 0,
+        why: 'Correlating two orthogonal pillars prevents expensive false diagnoses like swapping a healthy motherboard.',
+      },
+      {
+        q: 'Optical DOM shows -18.4 dBm Rx light and a contaminated LC connector. What is the right first physical step?',
+        options: ['Replace the Top-of-Rack switch immediately', 'Dispatch Clean / inspect first (CRR Step 1), then verify', 'Skip straight to motherboard replacement'],
+        answer: 1,
+        why: 'Clean -> Reseat -> Replace tests the $0, least-invasive effective fix before spending budget.',
+      },
+      {
+        q: 'You applied a fix to a ticket and moved it to Fixed. Can you close it right away?',
+        options: ['Yes, applying a fix is enough', 'No — move to Retest, run independent verification, then Close', 'Only if the shift clock is under 10 minutes'],
+        answer: 1,
+        why: 'The DRV lifecycle requires independent Retest verification before closing any defect.',
+      },
+    ],
+  },
+  l3: {
+    target: 'SRE Triage Engineer',
+    interviewer: 'Devon Patel · Rotation Lead (RL)',
+    brief: 'Step up to the mid-level SRE Triage Engineer role and unlock Hall 02 (12 racks) by proving networking, DHCP/PXE, and hardware isolation fluency.',
+    questions: [
+      {
+        q: 'An entire new rack gets zero IP addresses during turnup (`PXE-E51`). How do you split the problem in half first?',
+        options: ['Replace every server NIC in the rack', 'Check Kea DHCP logs to see whether Discover packets from that rack reached Kea (MAC seen vs never seen)', 'Reboot the Spine switches'],
+        answer: 1,
+        why: 'Checking Kea splits the path cleanly: MAC seen = Kea subnet/giaddr/pool config; MAC never seen = switch port, VLAN, or DHCP relay.',
+      },
+      {
+        q: 'A server\'s BMC responds to Redfish/IPMI, but its data IP is completely unreachable. What does this tell you?',
+        options: ['Power and out-of-band management work; the fault is on the data path (NIC, cable, ToR port, VLAN, BGP, or OS)', 'The rack lost both A and B power feeds', 'The CPU is melted'],
+        answer: 0,
+        why: 'Because management and data networks are independent, a live BMC rules out power loss and isolates the data path.',
+      },
+      {
+        q: 'What must a 100% actionable DC Technician child work order include from NetBox/Foundry DCIM?',
+        options: ['Just the customer\'s complaint', 'Exact Rack, RU, Machine, Port/Slot label, evidence, and one unambiguous physical action', 'A request for the tech to guess which server is slow'],
+        answer: 1,
+        why: 'Unambiguous physical coordinates eliminate follow-up delays and prevent touching healthy servers.',
+      },
+    ],
+  },
+  l4: {
+    target: 'Senior SRE Triage Engineer',
+    interviewer: 'Elena Vance · Principal Reliability Engineer',
+    brief: 'After extended mid-level shift tenure, demonstrate mastery of ECMP black holes, mTLS/NTP dependencies, Kubernetes pods, and the 15-minute escalation rule.',
+    questions: [
+      {
+        q: 'Spine B\'s physical uplink is down, but BGP still advertises Spine B in ECMP. What is the safe repair sequence?',
+        options: ['Repair the fiber while live traffic keeps black-holing', 'Withdraw Spine B from BGP first -> repair & test the uplink -> re-advertise Spine B -> probe both paths', 'Shut down Spine A to match Spine B'],
+        answer: 1,
+        why: 'Withdrawing the dead next hop drains traffic onto healthy Spine A cleanly before any physical work starts.',
+      },
+      {
+        q: 'Bare-metal Ubuntu Subiquity enrollment fails mTLS validation, and the host clock is 4 hours behind. What is the root cause?',
+        options: ['Broken NTP time synchronization causing PKI/mTLS certificate NotBefore/NotAfter validation failure', 'A dirty PCIe slot', 'Hot aisle temperature'],
+        answer: 0,
+        why: 'Always check NTP clock sync when troubleshooting certificate or authentication errors.',
+      },
+      {
+        q: 'You encounter an undocumented Temporal workflow failure not covered in the TurnUp Runbook after 15 minutes of investigation. What do you do?',
+        options: ['Improvise risky undocumented commands until something works', 'Document all CLI commands & findings in Jira and escalate to your Rotation Lead (RL)', 'Close the ticket as Invalid'],
+        answer: 1,
+        why: 'The 15-minute escalation rule protects fleet safety and ensures clean diagnostic handoff.',
+      },
+    ],
+  },
+  l5: {
+    target: 'Staff Reliability Engineer',
+    interviewer: 'Director of Infrastructure Reliability',
+    brief: 'Unlock Hall 03 (16 racks) and multi-tenant cascade shifts by proving incident command, power safety interlocks, and DNS/NetBox hygiene.',
+    questions: [
+      {
+        q: 'Three cascade alerts arrive at once: an S1 global checkout outage, Rack B-08 losing Power Feed A (Feed B healthy at 61%), and a P2 ECMP degradation. What do you mitigate first?',
+        options: ['The S1 checkout outage — active total service loss burns uptime every minute while Feed B and Spine A hold the secondary faults', 'Disconnect Feed B on Rack B-08 to test failover', 'Work whichever ticket has the longest SLA'],
+        answer: 0,
+        why: 'Incident Commanders stop active S1 customer bleeding first while redundant paths protect degraded subsystems.',
+      },
+      {
+        q: 'After a reimage, `dig` and `dig -x` disagree (stale A/PTR DNS records). What is the proper automation-safe fix order?',
+        options: ['Manually edit zone files on one DNS server', 'Verify NetBox DCIM source of truth -> fix in NetBox -> let automation regenerate CoreDNS -> verify with dig & dig -x', 'Replace the server\'s RAM'],
+        answer: 1,
+        why: 'Fixing the NetBox source of truth prevents automation from overwriting manual edits later.',
+      },
+      {
+        q: 'An optical link between an AI tray and an OCS still fails after cleaning. How do you isolate whether the fiber, transceiver, or switch port is bad?',
+        options: ['Dispatch a Cable Dance (swapping to a known-good cable/port to see if the fault follows the fiber or stays on the port)', 'Disable BGP on the whole hall', 'Swap the server motherboard'],
+        answer: 0,
+        why: 'A structured Cable Dance isolates Layer 1 faults cleanly before ordering expensive switch or tray swaps.',
+      },
+    ],
+  },
+  l6: {
+    target: 'Lead Systems Architect',
+    interviewer: 'VP of Hyperscale Cloud Infrastructure',
+    brief: 'Final executive bar for Lead Systems Architect: prove fleet-wide architecture mastery, blameless postmortem culture, and Follow-the-Sun leadership.',
+    questions: [
+      {
+        q: 'Every rack in a brand-new hall fails OS autoinstall at the exact same Temporal step (`RunAutoinstall` timeout). Where does Scope Triage point?',
+        options: ['Individual bad RAM sticks in every server simultaneously', 'Shared infrastructure — CoreDNS, Kea DHCP, image server, or a recent config/change rollout', 'One dirty LC cable on Rack A-01'],
+        answer: 1,
+        why: 'Multi-rack simultaneous failure at the same phase always points to shared control-plane infrastructure or a recent change.',
+      },
+      {
+        q: 'A server BMC pings, but both Redfish and IPMI time out after a remote reset and the OS is unreachable. What is the final escalation step?',
+        options: ['Verify neighbor BMCs, document attempts in Jira, and dispatch a Physical Tray Power Cycle with exact NetBox Rack/RU coordinates', 'Ignore it until tomorrow', 'Disconnect PDU Feed B for the whole rack'],
+        answer: 0,
+        why: 'When a BMC is wedged beyond remote/in-band reset, a targeted Physical Tray Power Cycle restores control safely.',
+      },
+      {
+        q: 'What is the primary goal of a blameless postmortem after resolving a major cascade outage?',
+        options: ['Find which engineer to reprimand', 'Capture root cause, timeline, and systemic runbook/automation fixes so the entire Follow-the-Sun team prevents repeat outages', 'Hide the incident from metrics'],
+        answer: 1,
+        why: 'Lead Systems Architects leave every shift stronger through systemic improvements and blameless learning.',
+      },
+    ],
+  },
+};
 
 export const CASES = {
   optic: {

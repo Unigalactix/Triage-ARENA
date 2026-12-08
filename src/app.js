@@ -1,7 +1,7 @@
 import { academyMarkup } from './academy.js';
 import { askAssistant, assistantMarkup } from './assistant.js';
-import { GUIDE, MATRIX_CARDS, RANKS, STAGES } from './content.js';
-import { advance, caseFor, command, finished, getHint, metrics, newGame, rankFor, restoreGame, runCli, SHIFT_LENGTH, tickMatrix } from './engine.js';
+import { GUIDE, MATRIX_CARDS, PROMOTION_INTERVIEWS, RANKS, STAGES } from './content.js';
+import { advance, caseFor, command, currentRank, finished, getHint, metrics, newGame, promotionEligibility, restoreGame, runCli, SHIFT_LENGTH, tickMatrix } from './engine.js';
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup, rackPositions } from './floor.js';
 import { ONBOARDING_STEPS, onboardingBannerMarkup, SHADOW_LEVELS, shadowModeMarkup } from './onboarding.js';
 import { isMuted, playSfx, toggleMute } from './sfx.js';
@@ -26,6 +26,7 @@ let saveError = '';
 let toastTimer;
 let bootError = '';
 let drawerOpen = true;
+let investigationOpen = false;
 let beginnerMode = true;
 let speedMode = 1; // 1 = Real-Time (10 real min = 1 sim hr; 40 min shift), 10 = Fast Drill (4 min shift)
 let realSecCounter = 0;
@@ -175,11 +176,46 @@ function toggleShadowPlay() {
 }
 
 function act(action, value) {
-  const prevRank = rankFor(game.xp).name;
   const res = command(game, selectedItem()?.id, action, value);
   syncOnboardingProgress();
-  if (rankFor(game.xp).name !== prevRank) playSfx('levelup');
   feedback(res);
+}
+
+function showInterviewInvite() {
+  const elig = promotionEligibility(game);
+  if (!elig.next) { toast('You already hold the highest rank: Lead Systems Architect.'); return; }
+  if (!elig.eligible) {
+    dialog(`Not Yet Eligible for L${elig.next.level} ${elig.next.name}`, `<p class="debrief-text">Promotions require both proven shift tenure and XP before entering the promotion interview panel.</p><div class="summary-stats"><div><strong>${game.xp} / ${elig.next.xp}</strong><span>XP required</span></div><div><strong>${game.completedShifts} / ${elig.next.minShifts}</strong><span>completed shifts</span></div><div><strong>Hall ${elig.next.hall}</strong><span>unlocked access</span></div></div><div class="callout">${icon('flag')} Complete ${elig.shiftsNeeded} more shift(s) and earn ${elig.xpNeeded} more XP to unlock your interview invitation.</div>`);
+    return;
+  }
+  const panel = PROMOTION_INTERVIEWS[elig.next.id];
+  dialog(`Promotion Interview Invitation: L${elig.next.level} ${panel.target}`, `
+    <p class="modal-meta">PANEL INTERVIEWER · ${escape(panel.interviewer)}</p>
+    <p class="debrief-text">Congratulations! You met both thresholds (**${game.xp} / ${elig.next.xp} XP** and **${game.completedShifts} / ${elig.next.minShifts} Shifts**) to interview for <strong>L${elig.next.level} ${escape(panel.target)}</strong>.</p>
+    <div class="workflow-box"><span>ROLE SCOPE &amp; UNLOCK</span><p>${escape(elig.next.unlock)} — ${escape(panel.brief)}</p></div>
+    <div class="callout">${icon('shield')} Pass at least <strong>2 of 3</strong> real-world triage panel questions to finalize your promotion. You can pause and review the Field Guide anytime before acknowledging.</div>
+  `, button('Not yet (Review Field Guide)', 'close-modal', 'btn secondary') + button('I Acknowledge & Begin Interview ' + icon('arrow'), 'interview-ack', 'btn primary'));
+}
+
+function showInterviewQuestions() {
+  const elig = promotionEligibility(game);
+  if (!elig.eligible || !elig.next) { showInterviewInvite(); return; }
+  const panel = PROMOTION_INTERVIEWS[elig.next.id];
+  const formHtml = `
+    <p class="modal-meta">LIVE PROMOTION PANEL · L${elig.next.level} ${escape(panel.target)} · ${escape(panel.interviewer)}</p>
+    <form id="interview-form" class="interview-form">
+      ${panel.questions.map((q, qi) => `<fieldset class="interview-q">
+        <legend><span>Q${qi + 1}</span> ${escape(q.q)}</legend>
+        ${q.options.map((opt, oi) => `<label class="interview-opt"><input type="radio" name="iq${qi}" value="${oi}" required><span>${escape(opt)}</span></label>`).join('')}
+      </fieldset>`).join('')}
+      <div class="modal-footer">
+        ${button('Cancel', 'close-modal', 'btn secondary')}
+        <button type="submit" class="btn primary">Submit Interview Panel ${icon('arrow')}</button>
+      </div>
+    </form>`;
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="modal-head"><span class="eyebrow">TRIAGE ARENA · PROMOTION PANEL</span><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">${icon('close')}</button></div><h2 id="modal-title">Interview for L${elig.next.level} ${escape(panel.target)}</h2>${formHtml}`;
+  if (!modal.open) modal.showModal();
 }
 
 function toggleFullscreen() {
@@ -188,13 +224,17 @@ function toggleFullscreen() {
 }
 
 function render() {
+  const prevWsScroll = $('.ws-body')?.scrollTop || 0;
+  const prevTermScroll = $('#terminal-scroll')?.scrollTop || 0;
+  const prevAssistantScroll = $('#assistant-scroll')?.scrollTop || 0;
   const focused = document.activeElement;
   const preserveFocus = focused?.closest('#app');
   const focusId = preserveFocus ? focused.id : '';
   const focusAction = preserveFocus ? focused.dataset.action : null;
   const focusValue = preserveFocus ? focused.dataset.value : null;
-  const rank = rankFor(game.xp);
-  const next = RANKS[RANKS.indexOf(rank) + 1];
+  const rank = currentRank(game);
+  const elig = promotionEligibility(game);
+  const next = elig.next;
   const pct = next ? Math.min(100, Math.round((game.xp - rank.xp) / (next.xp - rank.xp) * 100)) : 100;
   const data = metrics(game);
   const urgent = game.incidents.find(item => !finished(item) && !item.repaired && caseFor(item).severity <= 2);
@@ -211,10 +251,10 @@ function render() {
             <span class="tiny-dot"></span>
             <span>SHIFT ${String(game.shift).padStart(2, '0')} · HALL ${rank.hall}</span>
           </div>
-          <div class="career-pill">
-            <div class="career-top"><strong>${rank.name}</strong><span>${game.xp} XP</span></div>
+          <button class="career-pill ${elig.eligible ? 'eligible' : ''}" data-action="open-interview" title="${elig.eligible ? `Eligible for L${next.level} ${next.name} Interview! Click to acknowledge.` : next ? `Next interview: L${next.level} ${next.name} (${next.xp} XP & ${next.minShifts} shifts)` : 'Top rank reached'}">
+            <div class="career-top"><strong>L${rank.level} ${rank.name}</strong><span>${elig.eligible ? 'INTERVIEW READY!' : `${game.xp} XP`}</span></div>
             <div class="progress"><span style="width:${pct}%"></span></div>
-          </div>
+          </button>
         </div>
 
         <div class="hud-kpis" aria-label="Live shift metrics">
@@ -253,6 +293,13 @@ function render() {
       </nav>
       ${assistantMarkup(assistantState, icon)}
     </div>`;
+
+  const wsBody = $('.ws-body');
+  if (wsBody) wsBody.scrollTop = prevWsScroll;
+  const termBox = $('#terminal-scroll');
+  if (termBox) termBox.scrollTop = prevTermScroll;
+  const assistantBox = $('#assistant-scroll');
+  if (assistantBox) assistantBox.scrollTop = prevAssistantScroll;
 
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   else if (focusAction) {
@@ -361,7 +408,47 @@ function incidentPicker(mode) {
   </div>`;
 }
 
-function incidentContext() {
+function investigationPill(mode) {
+  const item = selectedItem();
+  if (!item) return incidentPicker(mode);
+  const info = caseFor(item);
+  const next = STAGES[STAGES.indexOf(item.stage) + 1];
+  const primaryAction = ['New', 'Assigned'].includes(item.stage)
+    ? button(item.stage === 'New' ? 'Take ownership' : 'Begin investigation', 'move', 'btn primary', `data-value="${next}"`)
+    : item.stage === 'Fixed'
+      ? button('Move to Retest', 'move', 'btn primary', 'data-value="Retest"')
+      : item.stage === 'Retest'
+        ? `${button(item.verified ? icon('check') + ' Verified' : 'Run verification', 'verify', 'btn secondary', item.verified ? 'disabled' : '')}${button('Close incident', 'move', 'btn primary', `data-value="Closed" ${!item.verified ? 'disabled' : ''}`)}`
+        : finished(item)
+          ? `<span class="success-text">${icon('check')} Resolved</span>`
+          : !finished(item) && item.energy <= 4
+            ? button('Escalate (+4 energy)', 'escalate', 'btn secondary')
+            : '';
+
+  return `<div class="inv-pill-wrap">
+    <div class="inv-pill panel">
+      <div class="inv-pill-left">
+        ${icon(({ diagnostics: 'terminal', hall: 'server', network: 'network' })[mode])}
+        <label class="sr-only" for="incident-picker">Select incident</label>
+        <select id="incident-picker">${game.incidents.map(entry => `<option value="${entry.id}" ${entry.id === item.id ? 'selected' : ''}>${entry.id} · ${escape(caseFor(entry).title)}${finished(entry) ? ' [resolved]' : ''}</option>`).join('')}</select>
+        ${badge(item)}
+        <span class="status-tag">${item.stage}</span>
+        <span class="jira-tag">${escape(info.jiraKey || item.id)}</span>
+        ${currentRank(game).hallLevel === 2 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}
+        <span class="energy">${icon('bolt')} ${item.energy}/12</span>
+        ${!finished(item) ? `<span class="inv-sla">SLA <strong data-sla="${item.id}">${Math.max(0, info.sla - (game.tick - item.at))}m</strong></span>` : ''}
+      </div>
+      <div class="inv-pill-right">
+        ${primaryAction}
+        <button class="btn secondary inv-expand-btn ${investigationOpen ? 'open' : ''}" data-action="toggle-investigation" aria-expanded="${investigationOpen}">${investigationOpen ? 'Hide Ticket ▴' : 'Active Investigation ▾'}</button>
+        ${button(icon('bulb') + ' Hint', 'coach-hint', 'btn secondary hint-btn')}
+      </div>
+    </div>
+    ${investigationOpen ? `<div class="inv-overlay-backdrop" data-action="toggle-investigation"></div><div class="inv-overlay">${incidentContext(true)}</div>` : ''}
+  </div>`;
+}
+
+function incidentContext(inOverlay = false) {
   const item = selectedItem();
   if (!item) return '';
   const info = caseFor(item);
@@ -374,8 +461,8 @@ function incidentContext() {
   const plainSteps = ['1. Claim & Open', '2. Check 2 Clues', '3. Pick Root Cause', '4. Apply Fix', '5. Verify & Close'];
   return `<section class="incident-context panel">
     <div class="context-head">
-      <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="jira-tag">${escape(info.jiraKey || item.id)}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${game.xp >= 1000 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
-      <span class="energy">${icon('bolt')} ${item.energy}/12 energy</span>
+      <div class="tag-row">${badge(item)}<span class="priority-label">P${info.priority}</span><span class="status-tag">${item.stage}</span><span class="jira-tag">${escape(info.jiraKey || item.id)}</span><span class="mono muted">${item.id}</span><span class="concept-tag">${escape(info.concept)}</span>${currentRank(game).hallLevel === 2 ? `<span class="tenant-label">${escape(info.tenant)} / ${escape(info.rack)}</span>` : ''}</div>
+      <div class="context-head-right"><span class="energy">${icon('bolt')} ${item.energy}/12 energy</span>${inOverlay ? `<button class="icon-btn light-close" data-action="toggle-investigation" aria-label="Close active investigation overlay">${icon('close')}</button>` : ''}</div>
     </div>
     <h2>${escape(info.title)}</h2>
     <p>${escape(info.description)}</p>
@@ -412,7 +499,7 @@ function board() {
 function diagnostics() {
   const item = selectedItem();
   const rackName = item ? caseFor(item).rack.toLowerCase() : 'arena';
-  return `${incidentPicker('diagnostics')}${incidentContext()}<div class="diagnostic-grid">
+  return `${investigationPill('diagnostics')}<div class="diagnostic-grid">
     <section class="terminal-panel panel">
       <div class="terminal-title"><span class="terminal-dots"><i></i><i></i><i></i></span><span>oncall@${escape(rackName)}:~ · interactive simulated CLI</span>${icon('terminal')}</div>
       <div class="terminal-output" id="terminal-scroll">
@@ -447,10 +534,10 @@ function diagnostics() {
 
 function hall() {
   const item = selectedItem();
-  return `${incidentPicker('hall')}${incidentContext()}<div class="hall-grid">
+  return `${investigationPill('hall')}<div class="hall-grid">
     <div class="hall-left-col">
       <section class="panel hall-preview">
-        <div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE · HALL ${rankFor(game.xp).hall}</span><h2>Live Data Center Floor &amp; Smart Hands Dispatch</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>
+        <div class="panel-top dark-top"><div><span class="eyebrow">PHYSICAL INFRASTRUCTURE · HALL ${currentRank(game).hall}</span><h2>Live Data Center Floor &amp; Smart Hands Dispatch</h2></div><span class="live-pill"><i></i> ${metrics(game).open} ALERTS</span></div>
         <div class="tech-dispatch-bar ${tech.active ? 'active' : ''}" role="status">
           <span class="tech-badge">DC TECH</span>
           <strong>${escape(tech.phase)}</strong>
@@ -497,7 +584,7 @@ function network() {
   const item = selectedItem();
   const net = item?.network;
   const blackhole = net?.pathB && !net?.link;
-  return `${incidentPicker('network')}${incidentContext()}<div class="two-col">
+  return `${investigationPill('network')}<div class="two-col">
     <section class="panel tool-panel fabric-panel">
       <span class="eyebrow">LIVE ECMP PACKET SIMULATOR</span>
       <h2>Restore the leaf-spine fabric.</h2>
@@ -543,16 +630,21 @@ function shadow() {
 
 function showSummary() {
   const data = metrics(game);
-  dialog(`Shift ${game.shift} handed over.`, `<p class="debrief-text">The best engineers don't just restore service. They leave the next shift a better system.</p><div class="summary-stats"><div><strong>${data.resolved}/${game.incidents.length}</strong><span>reports resolved</span></div><div><strong>${data.mttr}m</strong><span>mean resolution</span></div><div><strong>${data.sla}%</strong><span>SLA compliance</span></div><div><strong>${data.uptime}%</strong><span>service uptime</span></div><div><strong>${money(game.avoided)}</strong><span>replacement cost avoided</span></div><div><strong>${game.xp}</strong><span>career XP</span></div></div><div class="callout">${icon('flag')} ${rankFor(game.xp).name} / Hall ${rankFor(game.xp).hall} access</div><p class="small muted">${metrics(game).open} unresolved reports and ${game.schedule.length} not-yet-arrived reports are recorded in the handover.</p>`, button('Review the shift', 'close-modal', 'btn secondary') + button('Prepare next shift ' + icon('arrow'), 'next', 'btn primary'));
+  const rank = currentRank(game);
+  const elig = promotionEligibility(game);
+  dialog(`Shift ${game.shift} handed over.`, `<p class="debrief-text">The best engineers don't just restore service. They leave the next shift a better system.</p><div class="summary-stats"><div><strong>${data.resolved}/${game.incidents.length}</strong><span>reports resolved</span></div><div><strong>${data.mttr}m</strong><span>mean resolution</span></div><div><strong>${data.sla}%</strong><span>SLA compliance</span></div><div><strong>${data.uptime}%</strong><span>service uptime</span></div><div><strong>${money(game.avoided)}</strong><span>replacement cost avoided</span></div><div><strong>${game.xp} XP · ${game.completedShifts}s</strong><span>career progress</span></div></div><div class="callout">${icon('flag')} L${rank.level} ${rank.name} / Hall ${rank.hall} access${elig.eligible ? ` — ELIGIBLE FOR L${elig.next.level} ${elig.next.name} INTERVIEW!` : elig.next ? ` (Next interview: ${elig.xpNeeded} XP &amp; ${elig.shiftsNeeded} shift(s) left)` : ''}</div><p class="small muted">${metrics(game).open} unresolved reports and ${game.schedule.length} not-yet-arrived reports are recorded in the handover.</p>`, `${elig.eligible ? button(`Take L${elig.next.level} Interview ` + icon('flag'), 'open-interview', 'btn primary') : button('Review the shift', 'close-modal', 'btn secondary')}${button('Prepare next shift ' + icon('arrow'), 'next', elig.eligible ? 'btn secondary' : 'btn primary')}`);
 }
 
 function navigate(next) {
   if (!navs.some(n => n[0] === next)) return;
   if (next !== 'shadow') stopShadowPlay();
+  investigationOpen = false;
   view = next;
   output = '';
   history.replaceState(null, '', '#' + view);
   render();
+  const wsBody = $('.ws-body');
+  if (wsBody) wsBody.scrollTop = 0;
 }
 
 function selectIncident(id, route = true) {
@@ -747,7 +839,10 @@ document.addEventListener('click', event => {
   if (!target) return;
   const { action, value } = target.dataset;
   if (action === 'close-modal') { $('#modal').close(); return; }
+  if (action === 'open-interview') { playSfx('click'); showInterviewInvite(); return; }
+  if (action === 'interview-ack') { playSfx('click'); showInterviewQuestions(); return; }
   if (action === 'toggle-drawer') { drawerOpen = !drawerOpen; render(); return; }
+  if (action === 'toggle-investigation') { investigationOpen = !investigationOpen; playSfx('click'); render(); return; }
   if (action === 'sound') { toggleMute(); render(); return; }
   if (action === 'toggle-speed') {
     speedMode = speedMode === 1 ? 10 : 1;
@@ -889,6 +984,20 @@ document.addEventListener('submit', event => {
     const input = $('#assistant-input');
     const q = input?.value.trim();
     if (q) { input.value = ''; handleAssistantQuestion(q); }
+  } else if (event.target.id === 'interview-form') {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const answers = [Number(form.get('iq0')), Number(form.get('iq1')), Number(form.get('iq2'))];
+    const res = command(game, null, 'interview-submit', { acknowledged: true, answers });
+    save();
+    render();
+    playSfx(res.ok ? 'levelup' : 'warn');
+    const breakdown = (res.details || []).map((d, i) => `<div class="panel-review ${d.correct ? 'ok' : 'bad'}"><strong>Q${i + 1}: ${d.correct ? 'Passed ✓' : 'Missed ✗'}</strong><p>${escape(d.why)}</p></div>`).join('');
+    if (res.ok && res.promoted) {
+      dialog(`Promoted to L${res.promoted.level} ${res.promoted.name}!`, `<p class="modal-meta">INTERVIEW SCORE: ${res.score}/${res.total} · HALL ${res.promoted.hall} UNLOCKED</p><p class="debrief-text">The promotion panel unanimously approved your promotion! ${escape(res.promoted.unlock)}.</p>${breakdown}`, button('Continue as ' + res.promoted.name + ' ' + icon('arrow'), 'close-modal', 'btn primary'));
+    } else {
+      dialog('Interview Panel Feedback', `<p class="modal-meta">SCORE: ${res.score}/${res.total} (NEED 2/3 TO PASS)</p><p class="debrief-text">Not promoted this round — review the panel notes below and retry whenever you are ready.</p>${breakdown}`, button('Review Field Guide', 'close-modal', 'btn secondary') + button('Retry Interview', 'interview-ack', 'btn primary'));
+    }
   }
 });
 
@@ -931,6 +1040,7 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
+  if (event.key === 'Escape' && investigationOpen) { investigationOpen = false; render(); return; }
   if (event.key === 'Escape' && assistantState.open) { assistantState.open = false; render(); return; }
   if (event.key === 'Escape' && view !== 'overview') { navigate('overview'); return; }
   if (k === 'f' && !event.ctrlKey && !event.metaKey) { toggleFullscreen(); return; }

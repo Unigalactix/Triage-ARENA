@@ -1,5 +1,5 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, RANKS } from './content.js';
-import { caseFor, finished, getHint, metrics, rankFor } from './engine.js';
+import { caseFor, currentRank, finished, getHint, metrics, promotionEligibility } from './engine.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -142,15 +142,24 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
-  // 3. Rank progression / XP
-  if (/\b(rank|level|xp|promot|hall|unlock|score)\b/.test(lower)) {
-    const rank = rankFor(game.xp);
-    const next = RANKS[RANKS.indexOf(rank) + 1];
-    const gap = next ? next.xp - game.xp : 0;
+  // 3. Rank progression / XP / Shifts / Promotion Interview
+  if (/\b(rank|level|xp|promot|hall|unlock|score|shift)\b/.test(lower)) {
+    const rank = currentRank(game);
+    const elig = promotionEligibility(game);
+    if (!elig.next) {
+      return {
+        answer: `You have reached the top rank: **${rank.name}** (${game.xp} XP · ${game.completedShifts} shifts) with full **Hall 03** 16-rack cascade access!`,
+        actions: [{ label: 'Watch Shadow Mode', view: 'shadow' }],
+      };
+    }
+    if (elig.eligible) {
+      return {
+        answer: `You are **ELIGIBLE** for the **${elig.next.name} (L${elig.next.level}) Promotion Interview**! Acknowledge the panel invitation and pass 2/3 real-world triage questions to earn your promotion.`,
+        actions: [{ label: `Take ${elig.next.name} Interview`, action: 'open-interview' }],
+      };
+    }
     return {
-      answer: next
-        ? `You are **${rank.name}** (${game.xp} XP). You need **${gap} more XP** to unlock **${next.name}** (${next.unlock}). Fastest XP: Close incidents inside SLA (**+85 XP**), pass **Shadow Mode** checks (**+20 XP** each), ace **Severity Lab** (**+20 XP**), and complete **SRE Academy** quizzes (**+15 XP**).`
-        : `You have reached the top rank: **${rank.name}** (${game.xp} XP) with full **Hall 03** 16-rack cascade access!`,
+      answer: `You are **L${rank.level} ${rank.name}** (${game.xp} XP · ${game.completedShifts} completed shifts). To unlock the **${elig.next.name} (L${elig.next.level}) Promotion Interview**, you need **${elig.xpNeeded} more XP** and **${elig.shiftsNeeded} more completed shift(s)** (requires ${elig.next.xp} XP & ${elig.next.minShifts} shifts).`,
       actions: [{ label: 'Shadow Mode (+20 XP)', view: 'shadow' }, { label: 'SRE Academy (+15 XP)', view: 'guide' }],
     };
   }
