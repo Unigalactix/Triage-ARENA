@@ -31,8 +31,9 @@ let beginnerMode = true;
 let speedMode = 1; // 1 = Real-Time (10 real min = 1 sim hr; 40 min shift), 10 = Fast Drill (4 min shift)
 let realSecCounter = 0;
 let cliHistory = [];
+const TECH_HOME = { x: 118, y: 255 };
 let player = { x: 405, y: 272, tx: 405, ty: 272 };
-let tech = { x: 255, y: 170, tx: 255, ty: 170, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay', anim: 'idle' };
+let tech = { x: TECH_HOME.x, y: TECH_HOME.y, tx: TECH_HOME.x, ty: TECH_HOME.y, active: false, rack: '', task: '', status: '', phase: 'Standby at Tech Bay', anim: 'idle' };
 let rackUi = { doorOpen: true, anim: 'idle', stepType: '' };
 let techTimers = [];
 let keys = new Set();
@@ -697,6 +698,21 @@ function dispatchTechnician(rackId, taskLabel, stepType, succeeded) {
     tech.phase = succeeded ? `4. Completed at Rack ${rackId}: ${taskLabel} (Reported back to SRE)` : `Inspected Rack ${rackId}: ${taskLabel} — review debrief`;
     render();
   }, 2400));
+  techTimers.push(setTimeout(() => {
+    tech.tx = TECH_HOME.x;
+    tech.ty = TECH_HOME.y;
+    tech.anim = 'walking';
+    tech.status = 'Returning to Tech Bay';
+    render();
+  }, 4800));
+  techTimers.push(setTimeout(() => {
+    tech.x = TECH_HOME.x;
+    tech.y = TECH_HOME.y;
+    tech.active = false;
+    tech.anim = 'idle';
+    tech.status = '';
+    render();
+  }, 6200));
 }
 
 function handleAssistantQuestion(question) {

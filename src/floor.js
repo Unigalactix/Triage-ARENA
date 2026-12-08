@@ -114,6 +114,10 @@ export function floorMapMarkup(game, selectedItem, player, interactiveFloor, tec
   const near = interactiveFloor && player ? nearestInteractable(game, player) : null;
   const techState = tech?.anim || '';
   const techMarkup = tech ? `
+    <g class="tech-bay-pad" transform="translate(118 255)">
+      <ellipse cy="12" rx="34" ry="15" fill="#f59e0b" opacity=".13" stroke="#f5ad58" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text y="34" text-anchor="middle" fill="#f5c97a" font-size="8" font-weight="700" font-family="Consolas,monospace" letter-spacing="1.2">TECH BAY</text>
+    </g>
     ${tech.active ? `<line id="tech-route" x1="${tech.x.toFixed(1)}" y1="${tech.y.toFixed(1)}" x2="${tech.tx.toFixed(1)}" y2="${tech.ty.toFixed(1)}" stroke="#f5ad58" stroke-width="2.2" stroke-dasharray="5 5" class="flow-line"/>` : ''}
     ${humanAvatarSvg('tech-avatar', tech.x, tech.y, 'tech', techState, 'DC TECH', tech.status)}` : '';
   const playerState = player && Math.hypot(player.tx - player.x, player.ty - player.y) > 3 ? 'walking' : '';
