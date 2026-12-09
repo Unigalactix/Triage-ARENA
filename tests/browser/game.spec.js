@@ -333,9 +333,15 @@ test('whole data center campus 360 view explores substation, cooling towers, pow
   await expect(page.locator('.campus-zone')).toHaveCount(8);
   await page.locator('[data-campus-zone="cooling-plant"]').click();
   await expect(page.locator('.campus-inspector')).toContainText('Cooling Towers & Chiller Plant');
-  await page.screenshot({ path: 'test-results/campus-tour.png', fullPage: true });
-  await page.locator('[data-campus-zone="substation"]').click();
-  await expect(page.locator('.campus-inspector')).toContainText('230 kV -> 13.8 kV');
-  await page.getByRole('button', { name: /Step Inside Live Server Hall/ }).click();
+  await page.locator('[data-enter-space="cooling-plant"]').click();
+  await expect(page.locator('.space-svg')).toBeVisible();
+  await page.locator('.space-eq-btn', { hasText: 'Hot-Aisle Chimneys' }).click();
+  await expect(page.locator('.campus-inspector')).toContainText('Sealed Hot Chimney');
+  await page.screenshot({ path: 'test-results/live-space-cooling.png', fullPage: true });
+  for (const id of ['substation', 'power-yard', 'security-gate', 'meet-me-room', 'tech-bay', 'noc-bridge']) {
+    await page.locator(`[data-enter-space="${id}"]`).click();
+    await expect(page.locator('.space-svg')).toBeVisible();
+  }
+  await page.locator('[data-enter-space="server-hall"]').first().click();
   await expect(page.locator('.walkable-map')).toBeVisible();
 });

@@ -6,6 +6,7 @@ import { advance, caseFor, command, currentRank, finished, getHint, metrics, new
 import { floorMapMarkup, nearestInteractable, rackCutawayMarkup, rackPositions } from './floor.js';
 import { ONBOARDING_STEPS, onboardingBannerMarkup, SHADOW_LEVELS, shadowModeMarkup } from './onboarding.js';
 import { isMuted, playSfx, toggleMute } from './sfx.js';
+import { LIVE_SPACES, liveSpaceMarkup, nearestSpaceStation } from './spaces.js';
 
 const STORAGE = 'triage-arena.career.v1';
 const $ = selector => document.querySelector(selector);
@@ -27,8 +28,9 @@ let saveError = '';
 let toastTimer;
 let bootError = '';
 let drawerOpen = true;
-let floorMode = 'hall'; // 'hall' | 'campus'
+let floorMode = 'hall'; // 'hall' | 'campus' | 'space'
 let campusState = { zoneId: 'server-hall', flows: { power: true, cooling: true, fiber: true } };
+let spaceState = { spaceId: 'substation', stationId: '' };
 let investigationOpen = false;
 let beginnerMode = true;
 let speedMode = 1; // 1 = Real-Time (10 real min = 1 sim hr; 40 min shift), 10 = Fast Drill (4 min shift)
@@ -315,6 +317,7 @@ function render() {
 
 function floorStage(data, rank, urgent) {
   if (floorMode === 'campus') return campusViewMarkup(game, campusState, icon);
+  if (floorMode === 'space' && LIVE_SPACES[spaceState.spaceId]) return liveSpaceMarkup(game, spaceState.spaceId, player, spaceState.stationId, icon);
   return `<div class="floor-world">
     <div class="floor-canvas-wrap">
       <div class="floor-mode-switch">
@@ -856,6 +859,35 @@ document.addEventListener('click', event => {
     render();
     return;
   }
+  const enterSpace = event.target.closest('[data-enter-space]');
+  if (enterSpace) {
+    const id = enterSpace.dataset.enterSpace;
+    playSfx('click');
+    view = 'overview';
+    if (id === 'server-hall') {
+      floorMode = 'hall';
+      player = { x: 405, y: 272, tx: 405, ty: 272 };
+    } else if (LIVE_SPACES[id]) {
+      floorMode = 'space';
+      spaceState = { spaceId: id, stationId: LIVE_SPACES[id].stations[0].id };
+      campusState.zoneId = id;
+      player = { x: 420, y: 255, tx: 420, ty: 255 };
+    }
+    render();
+    return;
+  }
+  const spaceStation = event.target.closest('[data-space-station]');
+  if (spaceStation && LIVE_SPACES[spaceState.spaceId]) {
+    const st = LIVE_SPACES[spaceState.spaceId].stations.find(s => s.id === spaceStation.dataset.spaceStation);
+    if (st) {
+      playSfx('click');
+      spaceState.stationId = st.id;
+      player.tx = st.x;
+      player.ty = Math.min(404, st.y + 52);
+      render();
+    }
+    return;
+  }
   const shadowCheck = event.target.closest('[data-shadow-check]');
   if (shadowCheck) {
     const res = command(game, null, 'shadow-check', { levelId: shadowCheck.dataset.shadowCheck, choice: Number(shadowCheck.dataset.choice) });
@@ -865,8 +897,8 @@ document.addEventListener('click', event => {
     return;
   }
 
-  // Click-to-walk on the isometric data center floor
-  if (view === 'overview' && event.target.closest('.walkable-map') && !event.target.closest('[data-rack], [data-station]')) {
+  // Click-to-walk on the isometric data center floor or any live campus space
+  if (view === 'overview' && event.target.closest('.walkable-map') && !event.target.closest('[data-rack], [data-station], [data-space-station]')) {
     const svg = $('.walkable-map');
     const pt = svg.createSVGPoint();
     pt.x = event.clientX; pt.y = event.clientY;
@@ -1089,6 +1121,16 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (k === 'e' && view === 'overview') {
+    if (floorMode === 'space') {
+      const nearSt = nearestSpaceStation(spaceState.spaceId, player);
+      if (nearSt) {
+        playSfx('click');
+        spaceState.stationId = nearSt.id;
+        render();
+        toast(`${nearSt.label}: ${nearSt.telemetry}`);
+      }
+      return;
+    }
     const near = nearestInteractable(game, player);
     if (near) {
       playSfx('click');

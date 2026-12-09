@@ -345,9 +345,12 @@ export function campusViewMarkup(game, state, icon) {
       </div>
 
       <div class="campus-actions">
-        <button class="btn primary full-w" data-action="set-floor-mode" data-value="hall">${icon('server')} Step Inside Live Server Hall</button>
+        <button class="btn primary full-w" data-enter-space="${zone.id}">${icon('play')} Step Inside ${escape(zone.name)} (Live Floor)</button>
         <button class="btn secondary full-w" data-material='${escape(JSON.stringify({ tab: 'architecture', archLayer: zone.archLayer }))}'>${icon('book')} Open Matching Architecture Layer</button>
-        <a class="btn secondary full-w" href="https://www.youtube.com/watch?v=zDAYZU4A3w0" target="_blank" rel="noopener noreferrer">${icon('play')} Watch Real Google 360° DC Tour ↗</a>
+        <div class="campus-video-row">
+          <a class="btn secondary" href="https://www.youtube.com/watch?v=zDAYZU4A3w0" target="_blank" rel="noopener noreferrer">${icon('play')} Google 360° ↗</a>
+          <a class="btn secondary" href="https://www.youtube.com/watch?v=gsN_CJJDy_o" target="_blank" rel="noopener noreferrer">${icon('play')} 36 MW Tour ↗</a>
+        </div>
       </div>
     </aside>
   </div>`;
