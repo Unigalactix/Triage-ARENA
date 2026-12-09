@@ -1,5 +1,6 @@
 import { DC_ARCHITECTURE, GLOSSARY, LESSONS, QUIZZES, RANKS } from './content.js';
 import { currentRank, promotionEligibility } from './engine.js';
+import { CURRICULUM_MODULES, moduleLearningMarkup } from './modules.js';
 import { DIAGNOSTIC_RUNBOOK, HOME_LAB_TIP, INTERVIEW_QA, LINUX_COMMAND_GROUPS, LINUX_LEARNING_ORDER, STUDY_SHEETS, VIDEO_TRACKS } from './study.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -39,10 +40,13 @@ export function academyMarkup(game, state, icon, button) {
     .filter(group => group.items.length > 0);
   const totalCommands = LINUX_COMMAND_GROUPS.reduce((sum, g) => sum + g.items.length, 0);
 
+  const completedModules = CURRICULUM_MODULES.filter(m => game.academy?.modules?.[m.id]?.completed).length;
+
   return `<div class="academy-shell">
     <div class="academy-header">
       <div class="academy-tabs" role="tablist" aria-label="SRE Academy sections">
         <button role="tab" aria-selected="${tab === 'runbook'}" class="academy-tab ${tab === 'runbook' ? 'active' : ''}" data-academy-tab="runbook">${icon('shield')} Triage Runbook <span class="tab-pill">4 Pillars</span></button>
+        <button role="tab" aria-selected="${tab === 'modules'}" class="academy-tab ${tab === 'modules' ? 'active' : ''}" data-academy-tab="modules">${icon('flag')} Module Learning <span class="tab-pill">${completedModules}/${CURRICULUM_MODULES.length}</span></button>
         <button role="tab" aria-selected="${tab === 'commands'}" class="academy-tab ${tab === 'commands' ? 'active' : ''}" data-academy-tab="commands">${icon('terminal')} Linux Commands <span class="tab-pill">${totalCommands}</span></button>
         <button role="tab" aria-selected="${tab === 'architecture'}" class="academy-tab ${tab === 'architecture' ? 'active' : ''}" data-academy-tab="architecture">${icon('server')} DC Architecture <span class="tab-pill">${DC_ARCHITECTURE.length}</span></button>
         <button role="tab" aria-selected="${tab === 'study'}" class="academy-tab ${tab === 'study' ? 'active' : ''}" data-academy-tab="study">${icon('play')} Guidance &amp; Study <span class="tab-pill">${totalVideos}</span></button>
@@ -110,6 +114,8 @@ export function academyMarkup(game, state, icon, button) {
         </div>
       </section>
     </div>` : ''}
+
+    ${tab === 'modules' ? moduleLearningMarkup(game, state, icon) : ''}
 
     ${tab === 'commands' ? `<div class="academy-body cmd-ref-shell">
       <section class="panel runbook-hero">
@@ -213,6 +219,7 @@ export function academyMarkup(game, state, icon, button) {
           <h2>Video Library, Command Cheat Sheets &amp; Interview Prep</h2>
           <p>Curated video explainers across 9 core tracks plus distilled SRE Triage cheat sheets, speak-out-loud interview scenarios, and downloadable PDF study guides.</p>
           <div class="button-row">
+            <a class="btn secondary" href="./assets/Datacenter.pdf" target="_blank" rel="noopener noreferrer">${icon('book')} 10-Module Datacenter Study Guide PDF ↗</a>
             <a class="btn secondary" href="./assets/Data.pdf" target="_blank" rel="noopener noreferrer">${icon('book')} Data Center Architecture PDF ↗</a>
             <a class="btn secondary" href="./assets/SRE%20(1).pdf" target="_blank" rel="noopener noreferrer">${icon('terminal')} SRE Command Cheat Sheet PDF ↗</a>
             <a class="btn secondary" href="./assets/Interview.pdf" target="_blank" rel="noopener noreferrer">${icon('flag')} Interview Prep Guide PDF ↗</a>

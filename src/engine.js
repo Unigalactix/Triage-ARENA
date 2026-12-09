@@ -1,4 +1,5 @@
 import { CASES, GLOSSARY, LESSONS, MATRIX_CARDS, PROMOTION_INTERVIEWS, QUIZZES, RANKS, STAGES } from './content.js';
+import { CURRICULUM_MODULES } from './modules.js';
 import { SHADOW_LEVELS } from './onboarding.js';
 
 export const VERSION = 1;
@@ -35,7 +36,7 @@ export function newGame() {
     xp: 0, rankIndex: 0, budget: 12000, spent: 0, avoided: 0, outageTicks: 0, completedShifts: 0,
     incidents: [], schedule: [], events: [], debriefs: [],
     matrix: { index: 0, remaining: 25, answered: [], results: [], active: false },
-    academy: { quizzes: [], lessons: [], shadowed: [], onboardingDone: false },
+    academy: { quizzes: [], lessons: [], shadowed: [], onboardingDone: false, modules: {} },
   };
   prepareShift(game);
   return game;
@@ -284,6 +285,7 @@ export function command(game, id, action, value) {
       lessons: [...(game.academy?.lessons || [])],
       shadowed: [...(game.academy?.shadowed || [])],
       onboardingDone: !!game.academy?.onboardingDone,
+      modules: JSON.parse(JSON.stringify(game.academy?.modules || {})),
     };
     prepareShift(next);
     Object.assign(game, next);
@@ -367,6 +369,44 @@ export function command(game, id, action, value) {
       log(game, 'Onboarding Tutorial completed! +25 XP', 'good');
     }
     return result(true, earnedXp ? 'Onboarding complete! +25 XP earned. Ready for on-call!' : 'Onboarding tutorial reviewed.', { earnedXp });
+  }
+  if (action === 'module-task') {
+    const mod = CURRICULUM_MODULES.find(m => m.id === value?.moduleId);
+    const idx = value?.taskIdx;
+    if (!mod || !Number.isInteger(idx) || idx < 0 || idx >= mod.tasks.length) return result(false, 'Invalid module task.');
+    game.academy ||= { quizzes: [], lessons: [], shadowed: [], onboardingDone: false, modules: {} };
+    game.academy.modules ||= {};
+    const entry = game.academy.modules[mod.id] ||= { tasks: [], assignmentPassed: false, completed: false };
+    if (entry.tasks.includes(idx)) entry.tasks = entry.tasks.filter(t => t !== idx);
+    else entry.tasks.push(idx);
+    return result(true, `Module ${mod.num} checklist updated (${entry.tasks.length}/${mod.tasks.length}).`);
+  }
+  if (action === 'module-assign') {
+    const mod = CURRICULUM_MODULES.find(m => m.id === value?.moduleId);
+    if (!mod || !Number.isInteger(value?.choice) || value.choice < 0 || value.choice >= mod.assignment.options.length) return result(false, 'Select a valid assignment answer.');
+    const correct = value.choice === mod.assignment.answer;
+    game.academy ||= { quizzes: [], lessons: [], shadowed: [], onboardingDone: false, modules: {} };
+    game.academy.modules ||= {};
+    const entry = game.academy.modules[mod.id] ||= { tasks: [], assignmentPassed: false, completed: false };
+    if (correct) entry.assignmentPassed = true;
+    return result(correct, correct ? `Module ${mod.num} assignment passed! Click "Complete Module" for +25 XP.` : 'Not quite — review the explanation below and retry.', { explanation: mod.assignment.explanation });
+  }
+  if (action === 'module-complete') {
+    const mod = CURRICULUM_MODULES.find(m => m.id === value?.moduleId);
+    if (!mod) return result(false, 'Unknown module.');
+    game.academy ||= { quizzes: [], lessons: [], shadowed: [], onboardingDone: false, modules: {} };
+    game.academy.modules ||= {};
+    const entry = game.academy.modules[mod.id] ||= { tasks: [], assignmentPassed: false, completed: false };
+    if (!entry.assignmentPassed) return result(false, 'Pass the module assignment before completing this module.');
+    let earnedXp = 0;
+    if (!entry.completed) {
+      entry.completed = true;
+      entry.tasks = mod.tasks.map((_, i) => i);
+      game.xp += 25;
+      earnedXp = 25;
+      log(game, `Module ${mod.num} completed: ${mod.title}. +25 XP`, 'good');
+    }
+    return result(true, earnedXp ? `Module ${mod.num} completed! +25 XP earned.` : `Module ${mod.num} already completed.`, { earnedXp });
   }
   if (action === 'matrix-start') {
     if (game.phase !== 'running' || game.paused) return result(false, 'Start or resume your shift first.');
@@ -563,11 +603,25 @@ export function restoreGame(raw) {
     || game.debriefs.some(entry => !entry || typeof entry.title !== 'string' || typeof entry.explanation !== 'string' || typeof entry.incident !== 'string' || !validNumber(entry.tick))
     || game.matrix.answered.some(index => !Number.isInteger(index) || index < 0 || index >= MATRIX_CARDS.length)) throw new Error('Saved journal data is invalid.');
   game.rankIndex = Number.isInteger(game.rankIndex) && game.rankIndex >= 0 && game.rankIndex < RANKS.length ? game.rankIndex : 0;
+  const restoredModules = {};
+  if (game.academy?.modules && typeof game.academy.modules === 'object') {
+    for (const mod of CURRICULUM_MODULES) {
+      const m = game.academy.modules[mod.id];
+      if (m && typeof m === 'object') {
+        restoredModules[mod.id] = {
+          tasks: Array.isArray(m.tasks) ? m.tasks.filter(i => Number.isInteger(i) && i >= 0 && i < mod.tasks.length) : [],
+          assignmentPassed: !!m.assignmentPassed,
+          completed: !!m.completed,
+        };
+      }
+    }
+  }
   game.academy = {
     quizzes: Array.isArray(game.academy?.quizzes) ? game.academy.quizzes.filter(id => QUIZZES.some(q => q.id === id)) : [],
     lessons: Array.isArray(game.academy?.lessons) ? game.academy.lessons.filter(id => LESSONS.some(l => l.id === id)) : [],
     shadowed: Array.isArray(game.academy?.shadowed) ? game.academy.shadowed.filter(id => SHADOW_LEVELS.some(l => l.id === id)) : [],
     onboardingDone: !!game.academy?.onboardingDone,
+    modules: restoredModules,
   };
   if (game.phase === 'running') game.paused = true;
   return game;

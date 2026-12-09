@@ -76,6 +76,17 @@ export function askAssistant(game, selectedId, currentView, rawQuestion) {
     };
   }
 
+  // 1b1d. 10-Module Learning Curriculum & Assignments!
+  if (/module|assignment|curriculum|study plan|track completion|use method|golden signals|all-reduce|xid 79|getent|nvidia-smi/.test(lower)) {
+    return {
+      answer: 'Open **Module Learning** in Field Guide to track all **10 structured modules** from the 89-page Datacenter Study Guide — complete with 30 interactive study checklist tasks, 10 graded practical assignments, +25 XP per completed module, and a direct link to the full PDF!',
+      actions: [
+        { label: 'Open 10-Module Curriculum', material: { tab: 'modules' } },
+        { label: 'Open Whole Campus 360° Tour', action: 'open-campus' },
+      ],
+    };
+  }
+
   // 1b2. Video guidance, interview prep, cheat sheets & networking/Linux/K8s fundamentals!
   if (/video|youtube|watch|study|cheat sheet|interview|osi|subnet|cidr|arp|tcp|mtu|cloud-init|crashloop|oomkilled|imagepull|giaddr|df -h|disk full/.test(lower)) {
     const track =

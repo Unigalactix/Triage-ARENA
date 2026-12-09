@@ -42,7 +42,7 @@ let tech = { x: TECH_HOME.x, y: TECH_HOME.y, tx: TECH_HOME.x, ty: TECH_HOME.y, a
 let rackUi = { doorOpen: true, anim: 'idle', stepType: '' };
 let techTimers = [];
 let keys = new Set();
-let academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', cmdQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+let academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', cmdQuery: '', moduleFilter: 'All', moduleFeedback: {}, openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
 let onboarding = { active: false, step: 0 };
 let shadowState = { levelId: 'level1', stepIndex: 0, playing: false, feedback: {} };
 let shadowTimer = null;
@@ -833,6 +833,24 @@ document.addEventListener('click', event => {
     save(); render(); toast(res.message, !res.ok);
     return;
   }
+  const modFilter = event.target.closest('[data-module-filter]');
+  if (modFilter) { playSfx('click'); academyState.moduleFilter = modFilter.dataset.moduleFilter; render(); return; }
+  const modAssign = event.target.closest('[data-module-assign]');
+  if (modAssign) {
+    const modId = modAssign.dataset.moduleAssign;
+    const res = command(game, null, 'module-assign', { moduleId: modId, choice: Number(modAssign.dataset.choice) });
+    academyState.moduleFeedback[modId] = res;
+    playSfx(res.ok ? 'success' : 'warn');
+    save(); render(); toast(res.message, !res.ok);
+    return;
+  }
+  const modComplete = event.target.closest('[data-module-complete]');
+  if (modComplete) {
+    const res = command(game, null, 'module-complete', { moduleId: modComplete.dataset.moduleComplete });
+    playSfx(res.ok ? 'levelup' : 'warn');
+    save(); render(); toast(res.message, !res.ok);
+    return;
+  }
   const cliChip = event.target.closest('[data-cli-chip]');
   if (cliChip) { handleCliCommand(cliChip.dataset.cliChip); return; }
   const assistantChip = event.target.closest('[data-assistant-q]');
@@ -993,7 +1011,7 @@ document.addEventListener('click', event => {
   if (action === 'reset-confirm') {
     try { localStorage.removeItem(STORAGE); } catch (error) { toast('Cannot clear storage: ' + error.message, true); return; }
     game = newGame(); selected = 'INC-1001'; bootError = ''; saveError = ''; view = 'overview'; cliHistory = [];
-    academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', cmdQuery: '', openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
+    academyState = { tab: 'runbook', archLayer: 'facilities', studyTrack: 'All', studyQuery: '', cmdQuery: '', moduleFilter: 'All', moduleFeedback: {}, openLessonId: '', glossaryQuery: '', glossaryCategory: 'All', quizFeedback: {}, lessonFeedback: {} };
     $('#modal').close(); save(); render(); toast('A fresh career. Same steady hands.');
     return;
   }
@@ -1060,6 +1078,11 @@ document.addEventListener('input', event => {
 document.addEventListener('change', event => {
   if (event.target.id === 'incident-picker') selectIncident(event.target.value, false);
   if (event.target.id === 'component') { component = event.target.value; render(); }
+  if (event.target.dataset?.moduleTask) {
+    const res = command(game, null, 'module-task', { moduleId: event.target.dataset.moduleTask, taskIdx: Number(event.target.dataset.taskIdx) });
+    playSfx('click');
+    save(); render(); toast(res.message);
+  }
 });
 
 document.addEventListener('submit', event => {

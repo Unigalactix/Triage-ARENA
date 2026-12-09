@@ -345,3 +345,21 @@ test('whole data center campus 360 view explores substation, cooling towers, pow
   await page.locator('[data-enter-space="server-hall"]').first().click();
   await expect(page.locator('.walkable-map')).toBeVisible();
 });
+
+test('module learning tracks study checklists, grades module assignments, awards XP, and persists completion', async ({ page }) => {
+  await page.getByRole('button', { name: /Field guide/ }).click();
+  await page.getByRole('tab', { name: /Module Learning/ }).click();
+  await expect(page.locator('.module-card')).toHaveCount(10);
+  await page.locator('[data-module-task="m1"][data-task-idx="0"]').check();
+  await expect(page.locator('[data-module-complete="m1"]')).toBeDisabled();
+  await page.locator('[data-module-assign="m1"][data-choice="0"]').click();
+  await expect(page.locator('[data-module-complete="m1"]')).toBeEnabled();
+  await page.locator('[data-module-complete="m1"]').click();
+  await expect(page.locator('.career-top')).toContainText('25 XP');
+  await expect(page.locator('.modules-stats-bar')).toContainText('1 / 10');
+  await page.screenshot({ path: 'test-results/module-learning.png', fullPage: true });
+  await page.reload();
+  await page.getByRole('button', { name: /Field guide/ }).click();
+  await page.getByRole('tab', { name: /Module Learning/ }).click();
+  await expect(page.locator('.modules-stats-bar')).toContainText('1 / 10');
+});

@@ -447,3 +447,19 @@ test('superpod turnup CLI commands, DCIM lookups, and JD-aligned lessons/quizzes
   const rbReply = askAssistant(game, item.id, 'diagnostics', 'Why do we use only these 4 diagnostic logs?');
   assert.equal(rbReply.actions[0].material.tab, 'runbook');
 });
+
+test('10-module curriculum tracks tasks, gates completion on passing assignments, awards +25 XP once, and persists across saves', () => {
+  const game = newGame();
+  assert.ok(command(game, null, 'module-task', { moduleId: 'm1', taskIdx: 0 }).ok);
+  assert.deepEqual(game.academy.modules.m1.tasks, [0]);
+  assert.equal(command(game, null, 'module-complete', { moduleId: 'm1' }).ok, false);
+  assert.equal(command(game, null, 'module-assign', { moduleId: 'm1', choice: 2 }).ok, false);
+  assert.ok(command(game, null, 'module-assign', { moduleId: 'm1', choice: 0 }).ok);
+  assert.ok(command(game, null, 'module-complete', { moduleId: 'm1' }).ok);
+  assert.equal(game.xp, 25);
+  assert.ok(command(game, null, 'module-complete', { moduleId: 'm1' }).ok);
+  assert.equal(game.xp, 25);
+  const restored = restoreGame(JSON.stringify(game));
+  assert.equal(restored.academy.modules.m1.completed, true);
+  assert.equal(restored.academy.modules.m1.assignmentPassed, true);
+});
